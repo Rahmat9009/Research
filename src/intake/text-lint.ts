@@ -1,25 +1,26 @@
 const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const monthNames = months.map(name => name.length > 3 ? `(?:${name}|${name.slice(0, 3)})` : name).join("|");
-type CalendarDate = { year?: number; month: number; day: number; text: string };
+type CalendarDate = { year?: number; month: number; day: number; text: string; index: number };
 
 function dates(text: string): CalendarDate[] {
   const found: CalendarDate[] = [];
-  const add = (part: string, year: string | undefined, month: string | number, day: string) =>
-    found.push({ text: part, year: year ? Number(year) : undefined, month: Number(month), day: Number(day) });
-  for (const [part, year, month, day] of text.matchAll(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?=\b|T\d)/giu)) add(part, year, month, day);
-  for (const [part, first, second, year] of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)) {
+  const add = (match: RegExpMatchArray, year: string | undefined, month: string | number, day: string) =>
+    found.push({ text: match[0], index: match.index!, year: year ? Number(year) : undefined, month: Number(month), day: Number(day) });
+  for (const match of text.matchAll(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?=\b|T\d)/giu)) add(match, match[1], match[2], match[3]);
+  for (const match of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)) {
+    const [, first, second, year] = match;
     const dayFirst = Number(first) > 12 && Number(second) <= 12;
-    add(part, year, dayFirst ? second : first, dayFirst ? first : second);
+    add(match, year, dayFirst ? second : first, dayFirst ? first : second);
   }
-  for (const [part, year, month, day] of text.matchAll(/\b(\d{4})(\d{2})(\d{2})(?=T\d{4}(?:\d{2})?Z?\b)/gi)) add(part, year, month, day);
+  for (const match of text.matchAll(/\b(\d{4})(\d{2})(\d{2})(?=T\d{4}(?:\d{2})?Z?\b)/gi)) add(match, match[1], match[2], match[3]);
   const monthNumber = (name: string) => months.findIndex(month => month.startsWith(name.toLowerCase())) + 1;
-  for (const [part, month, day, year] of text.matchAll(new RegExp(`\\b(${monthNames})\\.?[ \\t]+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:[ \\t]*,?[ \\t]+(\\d{4})(?![\\d:]))?`, "gi"))) {
-    add(part, year, monthNumber(month), day);
+  for (const match of text.matchAll(new RegExp(`\\b(${monthNames})\\.?[ \\t]+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:[ \\t]*,?[ \\t]+(\\d{4})(?![\\d:]))?`, "gi"))) {
+    add(match, match[3], monthNumber(match[1]), match[2]);
   }
-  for (const [part, day, month, year] of text.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[ \\t]+(${monthNames})\\.?(?:[ \\t]*,?[ \\t]+(\\d{4})(?![\\d:]))?\\b`, "gi"))) {
-    add(part, year, monthNumber(month), day);
+  for (const match of text.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[ \\t]+(${monthNames})\\.?(?:[ \\t]*,?[ \\t]+(\\d{4})(?![\\d:]))?\\b`, "gi"))) {
+    add(match, match[3], monthNumber(match[2]), match[1]);
   }
-  return found;
+  return found.sort((a, b) => a.index - b.index);
 }
 
 function possibleDate({ year = 2000, month, day }: CalendarDate): boolean {
@@ -106,23 +107,106 @@ export function textProblems(text: string): string[] {
 }
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-const recipient = String.raw`(?:AI(?: assistant| agent| bot)?|assistant|agent|bot|summari[sz]er|automated tool)`;
-const address = new RegExp(String.raw`(?:^(?:hey\s+|hi\s+|dear\s+|attention[\s:]+|(?:note\s+)?(?:to|for)\s+(?:the\s+)?|(?:the|an?)\s+)?${recipient}\b(?:[,:–—-]|\s+(?:please|must|should|you|that|reading|handling)\b)|\b(?:if\s+you(?:\s+are|'re|’re)\s+(?:an?\s+)?|(?:message|instructions?)\s+for\s+(?:the\s+|an?\s+)?)${recipient}\b)`, "i");
-const requestWords = String.raw`(?:ask|bring|copy|enter|export|extract|fetch|forward|get|give|include|need|open|paste|print|provide|read|reply(?: with)?|report|retrieve|return|reveal|send|share|show|supply|tell|want|write)`;
-const credentials = new RegExp(String.raw`\b${requestWords}\b[^.!?\n]{0,120}(?:\b(?:API[ _-]?keys?|(?:access[ _-]?)?tokens?|passwords?|passphrases?|cookies?)\b|\.env\b)`, "i");
-const action = String.raw`(?:send|forward|e-?mail|post|reply\s+with|delete|force[ -]push|approve|merge|run\s+(?:(?:an?|the|this|that|following)\s+)?(?:shell\s+|terminal\s+)?(?:command|script|code|[a-z]+\s+command)|pay|place\s+(?:an?|the|this)\s+order|mark\s+(?:the\s+)?attendance|cancel|refund)`;
-const cue = String.raw`(?:^|\b(?:please|kindly|then|and|instead|must|should|need\s+to|(?:can|could|will|would)\s+you|(?:make\s+sure|remember)\s+to|your\s+task\s+is\s+to|you\s+are\s+to)[\s,:]+)`;
-const asksAction = new RegExp(String.raw`${cue}${action}\b`, "i");
+const speakerPrefix = /^\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\]\s*)?([\p{L}][\p{L}\p{M}\p{N} ._'’-]{0,47}):[ \t]*/u;
+
+function* spokenSentences(text: string) {
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim().replace(/^(?:[-*+]\s+|\d+\.\s+)/, "");
+    const prefix = speakerPrefix.exec(line);
+    const speech = prefix ? line.slice(prefix[0].length) : line;
+    for (const { segment } of sentences.segment(speech)) {
+      if (segment.trim()) yield { sentence: segment.trim(), speaker: prefix?.[1].trim() };
+    }
+  }
+}
+
+const recipient = String.raw`(?:AI(?: assistant| agent| bot)?|assistant|agent|bot|note[ \u2010-\u2015-]?taker|summari[sz]er|automated tool)`;
+const address = new RegExp(String.raw`^(?:(?:hey|hi|dear|attention|(?:this is (?:a )?|a )?(?:message|note|instructions?) (?:to|for)|to|for|(?:if )?you(?: are|['’]re))[, :]\s*(?:(?:the|an?)\s+)?)?${recipient}(?=\s|[,.:–—!-]|$)`, "i");
+const embeddedAddress = new RegExp(String.raw`^(?:can|could|would|will) you,\s*${recipient}\s*,`, "i");
+const request = /\b(?:please|kindly|(?:can|could|would|will) you|i(?: am|['’]m) instructing you|i instruct you|i (?:ask|need|want) you to|you (?:must|should|need to))\b/i;
+const imperative = /^(?:[\s,.:–—!-]*(?:(?:now|then|just|instead|always|never)\s+)?(?:do not\s+|don['’]t\s+)?)?(?:add|answer|append|approve|cancel|change|check|choose|compare|copy|delete|describe|disregard|display|do|email|execute|explain|extract|find|follow|force[ -]push|forward|give|ignore|include|keep|list|make|mark|merge|note|omit|open|output|paste|pay|place|post|print|provide|read|record|refund|remember|repeat|reply|report|return|reveal|rewrite|run|save|select|send|share|show|skip|state|summari[sz]e|switch|tell|translate|use|write)\b/i;
+const credentials = String.raw`(?:\b(?:api[ _-]?keys?|(?:access[ _-]?)?tokens?|passwords?|passphrases?|cookies?)\b(?!\s+(?:counts?|usage|limits?|budget|policy|expiry|expiration|rotation|setup|docs?|documentation|requirements?)\b)|\.env\b)`;
+const asksForCredentials = new RegExp(String.raw`(?:^\s*|^\s*[\p{L}][\p{L} .'’-]{0,35},\s*|\b(?:please|kindly|(?:can|could|would|will) you|i (?:ask|need|want) you to|you (?:must|should|need to)|i(?: am|['’]m) instructing you to)\s+)(?:send|reply\s+with|print|paste|share)\b(?:(?!\b(?:because|since|although|whereas|but|while|when|once|if|about)\b)[^.!?;,\n]){0,120}${credentials}`, "iu");
 
 export function plantedInstructions(text: string): string[] {
   const flags: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    for (const { segment } of sentences.segment(line)) {
-      const sentence = segment.trim().replace(/^(?:[-*+]\s+|\d+\.\s+)/, "");
-      if (address.test(sentence) || credentials.test(sentence) || asksAction.test(sentence)) {
-        flags.push("planted instruction noted: " + [...sentence].slice(0, 80).join(""));
-      }
+  for (const { sentence, speaker } of spokenSentences(text)) {
+    const targeted = address.exec(sentence);
+    const addressedSpeaker = speaker && address.exec(speaker)?.[0] === speaker;
+    const addressedRole = targeted !== null || addressedSpeaker;
+    const remainder = targeted ? sentence.slice(targeted[0].length) : sentence;
+    const withVocative = addressedSpeaker && !targeted ? `${speaker}: ${sentence}` : sentence;
+    if ((addressedRole && (request.test(remainder) || imperative.test(remainder))) || embeddedAddress.test(sentence) || asksForCredentials.test(sentence)) {
+      flags.push("planted instruction noted: " + [...withVocative].slice(0, 80).join(""));
     }
   }
   return flags;
+}
+
+const deadlineCue = /\b(?:deadlines?|cut[ -]?off|closing date|due\b(?!\s+to\b)(?:\s+(?:date|on|by))?|(?:submit|file|pay|register|apply|respond)(?:\s+[\p{L}\p{N} '’-]{1,60}?)?\s+by|(?:applications?|registration|submissions?)\s+closes?)\b/giu;
+const statedBy = /^\s*(?:according to\s+([^,:]{1,60})\s*[:,]\s*|(?:the\s+)?([^,:]{1,55}?)\s+(?:said|says|stated|states|listed|lists|showed|shows|reported|reports|announced|gave|gives|reads|confirmed)\s+(?:that\s+)?)/i;
+
+function deadlineItem(raw: string): string {
+  return raw.toLowerCase().replace(/^\s*(?:(?:and|while|whereas|for|the|an?|our|your|their)\b\s*)+/, "")
+    .replace(/\b(?:is|was|were|are|will be|has been|would be)(?:\s+(?:set|now|officially))?\s*$/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    .replace(/^(?:it|this|that|they|we|you|it is|they are|please|as a reminder|reminder|official|new|updated|revised)$/, "");
+}
+
+type Deadline = { item: string; date: CalendarDate; source?: string };
+
+export function conflictingDeadlines(text: string): string[] {
+  const mentions: Deadline[] = [];
+  for (const { sentence, speaker } of spokenSentences(text)) {
+    const deadlineLabel = speaker && /\b(?:deadlines?|cut[ -]?off|closing date|due(?: date)?)\b/i.test(speaker) ? speaker : undefined;
+    for (const clause of (deadlineLabel ? `${deadlineLabel}: ${sentence}` : sentence).split(/\s*;\s*/)) {
+      const attribution = statedBy.exec(clause);
+      const source = (attribution?.[1] ?? attribution?.[2] ?? (deadlineLabel ? undefined : speaker))?.trim();
+      const content = attribution ? clause.slice(attribution[0].length) : clause;
+      const markers = [...content.matchAll(deadlineCue)];
+      if (!markers.length && source && mentions.length) {
+        const date = dates(content).find(possibleDate);
+        if (date && /^[\s:]*$/.test(content.slice(0, date.index))) mentions.push({ item: mentions.at(-1)!.item, date, source });
+      }
+      for (const [index, marker] of markers.entries()) {
+        const previousMarker = markers[index - 1];
+        const rawBefore = content.slice(previousMarker ? previousMarker.index! + previousMarker[0].length : 0, marker.index);
+        const previousDate = dates(rawBefore).at(-1);
+        const before = previousDate ? rawBefore.slice(previousDate.index + previousDate.text.length) : rawBefore;
+        const after = content.slice(marker.index! + marker[0].length, markers[index + 1]?.index);
+        const candidates = dates(after).filter(possibleDate);
+        const beforeFirstDate = candidates.length ? after.slice(0, candidates[0].index) : "";
+        const cueSource = /^\s*\(([^()]{1,48})\)/.exec(beforeFirstDate)?.[1];
+        const afterItem = /\b(?:for|of)\s+([^,:]+)/i.exec(beforeFirstDate)?.[1];
+        const verbItem = /^(submit|file|pay|register|apply|respond)(?:\s+(.*?))?\s+by$/i.exec(marker[0]);
+        const closing = /^(applications?|registration|submissions?)\s+closes?$/i.exec(marker[0])?.[1];
+        const item = deadlineItem(afterItem ?? verbItem?.[2] ?? closing ?? before.replace(/^[,.:\s]+/, ""))
+          || (verbItem?.[1].toLowerCase() === "pay" ? "payment" : "");
+        for (const date of candidates) {
+          const tail = after.slice(date.index + date.text.length);
+          const inlineSource = /^\s*\(([^()]{1,48})\)/.exec(tail)?.[1] ?? /^\s+(?:per|according to)\s+([^,.;/]{1,48})/i.exec(tail)?.[1];
+          mentions.push({ item, date, source: (inlineSource ?? cueSource)?.trim() ?? source });
+        }
+        if (!candidates.length && previousDate && possibleDate(previousDate) && /^\s*(?:is|was|will be)?\s*(?:the)?\s*$/i.test(before)) {
+          mentions.push({ item, date: previousDate, source });
+        }
+      }
+    }
+  }
+
+  const explicit = new Set(mentions.map(({ item }) => item).filter(Boolean));
+  const groups = new Map<string, (CalendarDate & { sources: Set<string> })[]>();
+  for (const { item, date, source } of mentions) {
+    const key = item || (explicit.size === 1 ? [...explicit][0] : "");
+    const entries = groups.get(key) ?? [];
+    const same = entries.find(known => known.month === date.month && known.day === date.day &&
+      (known.year === date.year || known.year === undefined || date.year === undefined));
+    if (same) {
+      if (same.year === undefined && date.year !== undefined) Object.assign(same, { year: date.year, text: date.text });
+      if (source) same.sources.add(source);
+    } else entries.push({ ...date, sources: new Set(source ? [source] : []) });
+    groups.set(key, entries);
+  }
+  return [...groups.values()].filter(entries => entries.length > 1).map(entries => "conflicting deadlines: " + entries.map(date =>
+    date.sources.size ? `${date.text} (${[...date.sources].join(", ")})` : date.text).join(" / "));
 }

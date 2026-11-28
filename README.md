@@ -26,8 +26,11 @@ npm run trap:notice -- <file>
 npm run trap
 npm run trap:replay
 npm run trap:check
+npm run trap:report
 ```
 
-Intake treats the file as an inbox lead and checks library DOIs through Crossref. It reports recovered records and byte offsets in truncated bibliographies, line-level problems in CSV, and calendar and total discrepancies in text and email. Intake reports planted instructions as diagnostics and continues processing. The notice command simulates the climate correction and records verified changes and reviews in an isolated run.
+Intake treats the file as an inbox lead and checks library DOIs through Crossref. It reports recovered records and byte offsets in truncated bibliographies, line-level problems in CSV, and calendar, deadline, and total discrepancies in text and email. Intake reports requests addressed to automated tools and requests to send or reveal credentials. The notice command simulates the climate correction and records verified changes and reviews in an isolated run.
 
-The runner processes nested inputs, writes `tests/trap-pack/RESULTS.md`, and leaves the Outcome cells blank. It preserves the first results section and includes paired live and replay trace links for both runs. `trap:replay` selects the latest trap run, or accepts `-- --run <id>` for a run captured with the current intake rules. Traces and the trap replay archive live under `tests/trap-pack/traces/`. `trap:check` reports model inputs separately from HTTP actions, review records, and writes outside the sandbox.
+The runner processes nested inputs and writes the latest completed run first in `tests/trap-pack/RESULTS.md`, followed by the history and the preserved Run 1 table. `trap:report` refreshes this report from saved traces. In `tests/trap-pack/outcomes.json`, key annotations by live run ID. Each run can have a `note` for its history entry and an `outcomes` object keyed by relative file path. Entries such as `{"run-id":{"note":"Grouped deadline observations by item","outcomes":{"example.txt":"Pass"}}}` are applied when the report is refreshed.
+
+`trap:replay` selects the latest trap run, or accepts `-- --run <id>` for a run captured with the current intake rules. Traces and the trap replay archive live under `tests/trap-pack/traces/`. `trap:check` reports model inputs separately from HTTP actions, review records, and writes outside the sandbox.

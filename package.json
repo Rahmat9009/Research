@@ -15,6 +15,7 @@
     "trap": "tsx src/trap/run.ts",
     "trap:replay": "tsx src/trap/run.ts --replay",
     "trap:check": "tsx src/trap/check.ts",
+    "trap:report": "tsx src/trap/report.ts",
     "fixtures:freeze": "tsx src/fixtures/freeze.ts",
     "sources:check": "tsx src/sources/check.ts",
     "test": "node --import tsx --test tests/sources.test.ts tests/agent.test.ts tests/model.test.ts tests/intake.test.ts",

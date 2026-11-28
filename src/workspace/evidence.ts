@@ -5,6 +5,7 @@ export const idPattern = /^[a-z0-9][a-z0-9_-]*$/;
 export const doiPattern = /^10\.\d{4,9}\/[^\s\p{C}]+$/u;
 export const columns = ["evidence_id", "brief_id", "claim_id", "role", "citekey", "doi", "quantity",
   "scenario", "value", "unit", "used_in"] as const;
+export const invalidEvidenceHeader = "unresolved: evidence.csv has an invalid header";
 const required = z.string().trim().min(1);
 const evidenceSchema = z.object({
   evidence_id: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/i),
@@ -30,14 +31,18 @@ export function numericValue(value: string): number | undefined {
   return Number.isFinite(number) ? number : undefined;
 }
 
+export function evidenceHeaderMatches(csv: string): boolean {
+  try {
+    const [header] = parse(csv, { bom: true, to: 1 }) as string[][];
+    return JSON.stringify(header) === JSON.stringify(columns);
+  } catch { return false; }
+}
+
 export function parseEvidence(csv: string): { rows: Evidence[]; issues: WorkspaceIssue[] } {
+  if (!evidenceHeaderMatches(csv)) return { rows: [], issues: [{ reason: invalidEvidenceHeader }] };
   const issues: WorkspaceIssue[] = [];
   const rows: Evidence[] = [];
   try {
-    const [header] = parse(csv, { bom: true, to: 1 }) as string[][];
-    if (JSON.stringify(header) !== JSON.stringify(columns)) {
-      return { rows, issues: [{ reason: "unresolved: evidence.csv has an invalid header" }] };
-    }
     const records = parse(csv, {
       bom: true,
       columns: true,

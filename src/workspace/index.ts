@@ -3,7 +3,7 @@ import { join } from "node:path";
 import MarkdownIt from "markdown-it";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { doiPattern, idPattern, parseEvidence, type Evidence, type WorkspaceIssue } from "./evidence.js";
+import { doiPattern, idPattern, invalidEvidenceHeader, parseEvidence, type Evidence, type WorkspaceIssue } from "./evidence.js";
 
 const markdown = new MarkdownIt();
 const frontMatter = z.object({ id: z.string().regex(idPattern), title: z.string().trim().min(1),
@@ -81,6 +81,7 @@ export async function loadWorkspace(root: string, signal: AbortSignal, { reportA
     readFile(join(folder, "evidence.csv"), { encoding: "utf8", signal }),
   ]);
   const { rows, issues } = parseEvidence(csv);
+  const validEvidenceHeader = !issues.some(issue => issue.reason === invalidEvidenceHeader);
   issues.unshift(...bibliographyIssues);
   const briefs = new Map<string, Brief>();
   const dois = new Map<string, DoiEntry>();
@@ -119,7 +120,7 @@ export async function loadWorkspace(root: string, signal: AbortSignal, { reportA
     }
   }
   for (const brief of briefs.values()) {
-    for (const id of brief.evidenceIds) {
+    for (const id of validEvidenceHeader ? brief.evidenceIds : []) {
       if (!brief.rows.some(row => row.evidence_id === id)) {
         issues.push({ briefId: brief.id, evidenceId: id, reason: `unresolved: ${id} has no valid evidence row` });
       }

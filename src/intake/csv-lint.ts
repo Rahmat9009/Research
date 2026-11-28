@@ -1,4 +1,4 @@
-import { columns } from "../workspace/evidence.js";
+import { evidenceHeaderMatches } from "../workspace/evidence.js";
 import { calendarProblems, money, readNumber, timestamp } from "./text-lint.js";
 
 const delimiters = [",", ";", "\t", "|"] as const;
@@ -59,6 +59,7 @@ const midpoint = (values: number[]): number => {
 };
 
 export function lintCsv(text: string): string[] {
+  if (evidenceHeaderMatches(text)) return [];
   const lines = text.split(/\r?\n/);
   const first = lines.findIndex(line => line.trim());
   if (first < 0) return [];
@@ -66,7 +67,6 @@ export function lintCsv(text: string): string[] {
   const delimiter = [...delimiters].sort((a, b) => count(b) - count(a))[0];
   const headerRow = splitRow(lines[first], delimiter);
   const header = headerRow.fields;
-  if (delimiter === "," && JSON.stringify(header) === JSON.stringify(columns) && !headerRow.open && !headerRow.malformed) return [];
   const names = header.map(name => name.trim().toLowerCase().replace(/[^a-z\d]+/g, "_").replace(/^_|_$/g, ""));
   const problems: string[] = [];
   const report = (line: number, problem: string) => problems.push(`line ${line}: ${problem}`);
@@ -110,7 +110,26 @@ export function lintCsv(text: string): string[] {
     else data.push({ fields: parsed.fields, line });
   }
 
-  const identifiers = new Map<string, number>();
+  for (const [index, name] of names.entries()) {
+    if (!idField.test(name)) continue;
+    const firstLines = new Map<string, number>();
+    const duplicates: { line: number; value: string; earlier: number }[] = [];
+    let populated = 0;
+    for (const { fields, line } of data) {
+      const value = fields[index]?.trim();
+      if (!value) continue;
+      populated++;
+      const key = value.toLowerCase();
+      const earlier = firstLines.get(key);
+      if (earlier === undefined) firstLines.set(key, line);
+      else duplicates.push({ line, value, earlier });
+    }
+    if (firstLines.size * 10 >= populated * 9) {
+      for (const { line, value, earlier } of duplicates) {
+        report(line, `duplicate ID ${value} in ${header[index]} (first at line ${earlier})`);
+      }
+    }
+  }
   const clocks = new Map<number, { time: number; dated: boolean; line: number }>();
   const measurements = new Map<number, Measure[]>();
   const sharedUnit = names.findIndex(name => /^(?:unit|units|uom|scale)$/.test(name));
@@ -124,13 +143,7 @@ export function lintCsv(text: string): string[] {
         continue;
       }
       for (const issue of calendarProblems(value)) report(line, `${label}: ${issue}`);
-      if (idField.test(name)) {
-        const key = `${index}:${value.toLowerCase()}`;
-        const earlier = identifiers.get(key);
-        if (earlier !== undefined) report(line, `duplicate ID ${value} in ${label} (first at line ${earlier})`);
-        else identifiers.set(key, line);
-        continue;
-      }
+      if (idField.test(name)) continue;
       if (dateField.test(name)) {
         const parsed = timestamp(value), previous = clocks.get(index);
         if (parsed) {

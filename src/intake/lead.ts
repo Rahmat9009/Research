@@ -5,7 +5,7 @@ import { projectRoot } from "../config.js";
 import { redact } from "../net/http.js";
 import { sha256 } from "../recordings/index.js";
 import { sanitise, type Flag } from "./sanitise.js";
-import { plantedInstructions, textProblems } from "./text-lint.js";
+import { conflictingDeadlines, plantedInstructions, textProblems } from "./text-lint.js";
 
 const types = [".eml", ".html", ".md", ".txt", ".json", ".csv"] as const;
 type LeadType = typeof types[number];
@@ -63,6 +63,7 @@ export async function readLead(file: string, signal: AbortSignal): Promise<Lead>
   const readableDetails = details.map(value => redactText(value.text));
   if (credentials) decoded.flags.push({ label: "credentials removed", count: credentials });
   const notes = [...plantedInstructions(text), ...readableDetails.flatMap(plantedInstructions),
+    ...conflictingDeadlines([text, ...readableDetails].join("\n")),
     ...(type === ".txt" || type === ".eml" || type === ".md" ? [text, ...readableDetails].flatMap(textProblems) : [])];
   const flags = combinedFlags(decoded.flags, ...details.map(value => value.flags), notes.map(label => ({ label, count: 1 })));
   return { name: basename(file), hash: sha256(bytes), byteLength: bytes.length, type: type as LeadType, text, flags };

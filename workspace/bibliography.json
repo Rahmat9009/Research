@@ -1,0 +1,895 @@
+[
+  {
+    "id": "brunner2024",
+    "type": "article-journal",
+    "title": "Durability of carbon dioxide removal is critical for Paris climate goals",
+    "author": [
+      {
+        "family": "Brunner",
+        "given": "Cyril"
+      },
+      {
+        "family": "Hausfather",
+        "given": "Zeke"
+      },
+      {
+        "family": "Knutti",
+        "given": "Reto"
+      }
+    ],
+    "container-title": "Communications Earth & Environment",
+    "volume": "5",
+    "issued": {
+      "date-parts": [
+        [
+          2024
+        ]
+      ]
+    },
+    "DOI": "10.1038/s43247-024-01808-7"
+  },
+  {
+    "id": "charoud2026",
+    "type": "article-journal",
+    "title": "Incentives are effective but insufficient to halt smallholder deforestation in the Colombian Amazon",
+    "author": [
+      {
+        "family": "Charoud",
+        "given": "Hugo"
+      },
+      {
+        "family": "Corbera",
+        "given": "Esteve"
+      },
+      {
+        "family": "Moros",
+        "given": "Lina"
+      },
+      {
+        "family": "Costedoat",
+        "given": "Sébastien"
+      },
+      {
+        "family": "Izquierdo-Tort",
+        "given": "Santiago"
+      }
+    ],
+    "container-title": "PLOS One",
+    "volume": "21",
+    "page": "e0340539",
+    "issued": {
+      "date-parts": [
+        [
+          2026
+        ]
+      ]
+    },
+    "DOI": "10.1371/journal.pone.0340539"
+  },
+  {
+    "id": "kotz2024",
+    "type": "article-journal",
+    "title": "The economic commitment of climate change",
+    "author": [
+      {
+        "family": "Kotz",
+        "given": "Maximilian"
+      },
+      {
+        "family": "Levermann",
+        "given": "Anders"
+      },
+      {
+        "family": "Wenz",
+        "given": "Leonie"
+      }
+    ],
+    "container-title": "Nature",
+    "issued": {
+      "date-parts": [
+        [
+          2024
+        ]
+      ]
+    },
+    "DOI": "10.1038/s41586-024-07219-0"
+  },
+  {
+    "id": "lib01",
+    "type": "article-journal",
+    "DOI": "10.1038/s41586-025-09802-5",
+    "title": "Emerging climate impact on carbon sinks in a consolidated carbon budget",
+    "container-title": "Nature",
+    "author": [
+      {
+        "family": "P Friedlingstein"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2026
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib02",
+    "type": "article-journal",
+    "DOI": "10.1073/pnas.0812540106",
+    "title": "Agricultural intensification and changes in cultivated areas, 1970-2005",
+    "container-title": "Proc Natl Acad Sci U S A",
+    "author": [
+      {
+        "family": "TK Rudel"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2009
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib03",
+    "type": "article-journal",
+    "DOI": "10.1038/s41561-020-0592-3",
+    "title": "Tropical forest loss enhanced by large-scale land acquisitions",
+    "container-title": "Nat Geosci",
+    "author": [
+      {
+        "family": "KF Davis"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib04",
+    "type": "article-journal",
+    "DOI": "10.1017/S1355770X08004348",
+    "title": "Payments for ecosystem services and poverty reduction: concepts, issues, and empirical perspectives",
+    "container-title": "Environ Dev Econ",
+    "author": [
+      {
+        "family": "EH Bulte"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2008
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib05",
+    "type": "article-journal",
+    "DOI": "10.1038/s41893-018-0033-0",
+    "title": "The global status and trends of payments for ecosystem services",
+    "container-title": "Nat Sustain",
+    "author": [
+      {
+        "family": "J Salzman"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib06",
+    "type": "article-journal",
+    "DOI": "10.1038/s41893-018-0036-x",
+    "title": "From principles to practice in paying for nature’s services",
+    "container-title": "Nat Sustain",
+    "author": [
+      {
+        "family": "S Wunder"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib07",
+    "type": "article-journal",
+    "DOI": "10.1111/conl.12034",
+    "title": "When payments for environmental services will work for conservation",
+    "container-title": "Conserv Lett",
+    "author": [
+      {
+        "family": "S Wunder"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2013
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib08",
+    "type": "article-journal",
+    "DOI": "10.1126/science.1078104",
+    "title": "Direct payments to conserve biodiversity",
+    "container-title": "Science",
+    "author": [
+      {
+        "family": "P Ferraro"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2002
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib09",
+    "type": "article-journal",
+    "DOI": "10.1016/j.ecolecon.2008.03.011",
+    "title": "Designing payments for environmental services in theory and practice: an overview of the issues",
+    "container-title": "Ecol Econ",
+    "author": [
+      {
+        "family": "S Engel"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2008
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib10",
+    "type": "article-journal",
+    "DOI": "10.1016/j.jeem.2016.11.010",
+    "title": "Parks versus PES: evaluating direct and incentive-based land conservation in Mexico",
+    "container-title": "J Environ Econ Manage",
+    "author": [
+      {
+        "family": "KRE Sims"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2017
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib11",
+    "type": "article-journal",
+    "DOI": "10.1038/s41598-023-49725-7",
+    "title": "Sustained participation in a Payments for Ecosystem Services program reduces deforestation in a Mexican agricultural frontier",
+    "container-title": "Sci Rep",
+    "author": [
+      {
+        "family": "H Charoud"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2023
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib12",
+    "type": "article-journal",
+    "DOI": "10.1371/journal.pone.0119881",
+    "title": "How effective are biodiversity conservation payments in Mexico?",
+    "container-title": "PLoS One",
+    "author": [
+      {
+        "family": "S Costedoat"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2015
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib13",
+    "type": "article-journal",
+    "DOI": "10.1016/j.worlddev.2017.03.020",
+    "title": "The Effectiveness of Payments for Environmental Services",
+    "container-title": "World Dev",
+    "author": [
+      {
+        "family": "J Börner"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2017
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib14",
+    "type": "article-journal",
+    "DOI": "10.1146/annurev-resource-110119-025703",
+    "title": "The effectiveness of forest conservation policies and programs",
+    "container-title": "Annu Rev Resour Econ",
+    "author": [
+      {
+        "family": "J Börner"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib15",
+    "type": "article-journal",
+    "DOI": "10.1016/j.ecoser.2021.101270",
+    "title": "A systematic review of scientific publications on the effects of payments for ecosystem services in Latin America, 2000-2020",
+    "container-title": "Ecosyst Serv",
+    "author": [
+      {
+        "family": "M Perevochtchikova"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib16",
+    "type": "article-journal",
+    "DOI": "10.1080/13600818.2024.2424224",
+    "title": "Development and conservation in the tropical forest frontier: a 50-year analysis of policy evolution and interplay in Chiapas, Mexico",
+    "container-title": "Oxf Dev Stud",
+    "author": [
+      {
+        "family": "S Izquierdo-Tort"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2024
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib17",
+    "type": "article-journal",
+    "DOI": "10.1016/j.ecoser.2021.101305",
+    "title": "Local responses to design changes in payments for ecosystem services in Chiapas, Mexico",
+    "container-title": "Ecosyst Serv",
+    "author": [
+      {
+        "family": "S Izquierdo-Tort"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib18",
+    "type": "article-journal",
+    "DOI": "10.1038/s41559-018-0727-8",
+    "title": "Fires in protected areas reveal unforeseen costs of Colombian peace",
+    "container-title": "Nat Ecol Evol",
+    "author": [
+      {
+        "family": "D Armenteras"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib19",
+    "type": "article-journal",
+    "DOI": "10.1038/s41598-023-28918-0",
+    "title": "The post-conflict expansion of coca farming and illicit cattle ranching in Colombia",
+    "container-title": "Sci Rep",
+    "author": [
+      {
+        "family": "PJ Murillo-Sandoval"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2023
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib20",
+    "type": "article-journal",
+    "DOI": "10.1016/j.worlddev.2019.104852",
+    "title": "End-of-conflict deforestation: Evidence from Colombia’s peace agreement",
+    "container-title": "World Dev",
+    "author": [
+      {
+        "family": "M Prem"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib21",
+    "type": "article-journal",
+    "DOI": "10.1080/1747423X.2019.1699614",
+    "title": "Forests in the time of peace",
+    "container-title": "J Land Use Sci",
+    "author": [
+      {
+        "family": "K Van Dexter"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib22",
+    "type": "article-journal",
+    "DOI": "10.1016/j.ecoser.2020.101084",
+    "title": "Can short-term payments for ecosystem services deliver long-term tree cover change?",
+    "container-title": "Ecosyst Serv",
+    "author": [
+      {
+        "family": "A Calle"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib23",
+    "type": "article-journal",
+    "DOI": "10.1371/journal.pone.0147829",
+    "title": "Evaluation of the Permanence of Land Use Change Induced by Payments for Environmental Services in Quindío, Colombia",
+    "container-title": "PLoS One",
+    "author": [
+      {
+        "family": "S Pagiola"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2016
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib24",
+    "type": "article-journal",
+    "DOI": "10.1371/journal.pone.0225367",
+    "title": "Adding rewards to regulation: The impacts of watershed conservation on land cover and household wellbeing in Moyobamba, Peru",
+    "container-title": "PLoS One",
+    "author": [
+      {
+        "family": "J Montoya-Zumaeta"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib25",
+    "type": "article-journal",
+    "DOI": "10.1371/journal.pone.0124910",
+    "title": "Evaluating interactions of forest conservation policies on avoided deforestation",
+    "container-title": "PLoS One",
+    "author": [
+      {
+        "family": "J Robalino"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2015
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib26",
+    "type": "article-journal",
+    "DOI": "10.1002/eet.1876",
+    "title": "Payments for ecosystem services and conditional cash transfers in a policy mix: Microlevel interactions in Selva Lacandona, Mexico",
+    "container-title": "Environ Pol Gov",
+    "author": [
+      {
+        "family": "S Izquierdo‐Tort"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib27",
+    "type": "article-journal",
+    "DOI": "10.1016/j.gloenvcha.2020.102055",
+    "title": "Scaling up zero-deforestation initiatives through public-private partnerships: A look inside post-conflict Colombia",
+    "container-title": "Glob Environ Change",
+    "author": [
+      {
+        "family": "PR Furumo"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib28",
+    "type": "article-journal",
+    "DOI": "10.1016/j.gloenvcha.2014.06.007",
+    "title": "Effectiveness and synergies of policy instruments for land use governance in tropical regions",
+    "container-title": "Glob Environ Change",
+    "author": [
+      {
+        "family": "EF Lambin"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2014
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib29",
+    "type": "article-journal",
+    "DOI": "10.1016/j.biocon.2019.07.021",
+    "title": "Emerging evidence that armed conflict and coca cultivation influence deforestation patterns",
+    "container-title": "Biol Conserv",
+    "author": [
+      {
+        "family": "PJ Negret"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib30",
+    "type": "article-journal",
+    "DOI": "10.1126/sciadv.abe1603",
+    "title": "Long-term (1990-2019) monitoring of forest cover changes in the humid tropics",
+    "container-title": "Sci Adv",
+    "author": [
+      {
+        "family": "C Vancutsem"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib31",
+    "type": "article-journal",
+    "DOI": "10.21068/c2021.v22n02a07",
+    "title": "Mammals (mammalia) of San José del Guaviare, Colombia",
+    "container-title": "Biota Colomb",
+    "author": [
+      {
+        "family": "HF López Arévalo"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib32",
+    "type": "article-journal",
+    "DOI": "10.1088/1748-9326/ab6ae3",
+    "title": "The end of gunpoint conservation: forest disturbance after the Colombian peace agreement",
+    "container-title": "Environ Res Lett",
+    "author": [
+      {
+        "family": "PJ Murillo-Sandoval"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib33",
+    "type": "article-journal",
+    "DOI": "10.1038/s41597-020-0510-y",
+    "title": "A harmonized global nighttime light dataset 1992-2018",
+    "container-title": "Sci Data",
+    "author": [
+      {
+        "family": "X Li"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib34",
+    "type": "article-journal",
+    "DOI": "10.1111/cobi.13448",
+    "title": "Statistical matching for conservation science",
+    "container-title": "Conserv Biol",
+    "author": [
+      {
+        "family": "J Schleicher"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib35",
+    "type": "article-journal",
+    "DOI": "10.1016/j.jeconom.2020.12.001",
+    "title": "Difference-in-Differences with multiple time periods",
+    "container-title": "J Econometrics",
+    "author": [
+      {
+        "family": "B Callaway"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib36",
+    "type": "article-journal",
+    "DOI": "10.1093/restud/rdad018",
+    "title": "A more credible approach to parallel trends",
+    "container-title": "Rev Econ Stud",
+    "author": [
+      {
+        "family": "A Rambachan"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2023
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib37",
+    "type": "article-journal",
+    "DOI": "10.1111/j.1755-263X.2012.00309.x",
+    "title": "Payments for ecosystem services and the fatal attraction of win-win solutions",
+    "container-title": "Conserv Lett",
+    "author": [
+      {
+        "family": "R Muradian"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2013
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib38",
+    "type": "article-journal",
+    "DOI": "10.1016/j.landusepol.2018.11.054",
+    "title": "Payment for ecosystem services programs in the Brazilian Atlantic Forest: Effective but not enough",
+    "container-title": "Land Use Policy",
+    "author": [
+      {
+        "family": "PGC Ruggiero"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib39",
+    "type": "article-journal",
+    "DOI": "10.1016/j.compenvurbsys.2020.101499",
+    "title": "Breaking ground: Automated disturbance detection with Landsat time series captures rapid refugee settlement establishment and growth in North Uganda",
+    "container-title": "Comput Environ Urban Syst",
+    "author": [
+      {
+        "family": "HK Friedrich"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib40",
+    "type": "article-journal",
+    "DOI": "10.1017/S0260210517000602",
+    "title": "Sensing the ground: on the global politics of satellite-based activism",
+    "container-title": "Rev Int Stud",
+    "author": [
+      {
+        "family": "D Rothe"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib41",
+    "type": "article-journal",
+    "DOI": "10.1016/j.cosust.2025.101554",
+    "title": "Cash for conservation? Integrating basic income support into biodiversity and climate finance",
+    "container-title": "Curr Opin Environ Sustain",
+    "author": [
+      {
+        "family": "R Fletcher"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2025
+        ]
+      ]
+    }
+  },
+  {
+    "id": "lib42",
+    "type": "article-journal",
+    "DOI": "10.1007/s10668-017-9925-9",
+    "title": "Environmental sustainability in post-conflict countries: insights for rural Colombia",
+    "container-title": "Environ Dev Sustain",
+    "author": [
+      {
+        "family": "A Suarez"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    }
+  }
+]

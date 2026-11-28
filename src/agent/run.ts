@@ -1,0 +1,198 @@
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inheritedModel } from "../config.js";
+import { generateChart } from "../export/chart.js";
+import { exportBrief, type ExportResult } from "../export/index.js";
+import { withHttpTrace, type HttpMode } from "../net/http.js";
+import { applyReviews, makeReview } from "../policy/reviews.js";
+import { findHold, loadStore, saveStore, withStoreLock, type Review } from "../policy/store.js";
+import { discoverNotices, getCrossrefWork, workTitle } from "../sources/crossref.js";
+import { fetchNoticeText } from "../sources/notices.js";
+import { normalizeText } from "../sources/text.js";
+import { openTrace, type Log } from "../trace/index.js";
+import { loadWorkspace, type Brief, type DoiEntry } from "../workspace/index.js";
+import { BudgetExceeded, Interpreter, type Interpretation } from "./interpret.js";
+import { matchNotice, noticeType, selectNotice, type Decision } from "./match.js";
+import { stageRepair } from "./stage.js";
+
+type Plan = { brief: Brief; reviews: Review[]; repairs: Decision[]; reasons: string[] };
+type BriefSummary = { briefId: string; decision: "held" | "review" | "unaffected"; reason: string; export: ExportResult };
+
+function addWorkspaceReview(plan: Plan): void {
+  const { brief } = plan;
+  if (!brief.issues.length) return;
+  const unresolvedItems = [...new Set(brief.issues.map(issue => issue.reason))];
+  const evidenceIds = brief.issues.flatMap(issue => issue.evidenceId ? [issue.evidenceId] : brief.evidenceIds);
+  plan.reviews.push(makeReview(brief, { kind: "unresolved", evidenceIds, reason: unresolvedItems.join("; "),
+    hold: true, unresolvedItems }));
+}
+
+async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: Interpreter, signal: AbortSignal,
+  log: Log): Promise<boolean> {
+  signal.throwIfAborted();
+  const discovery = await discoverNotices(entry.doi, signal);
+  await log("step", { step: "discover", doi: entry.doi, status: discovery.status, reason: discovery.reason, notices: discovery.notices });
+  if (discovery.status === "unresolved") {
+    const reason = "unresolved: notice discovery for " + entry.doi + " — " + discovery.reason;
+    for (const brief of entry.briefs) {
+      const decisions = entry.rows.filter(row => row.brief_id === brief.id).map((row): Decision => ({ row, outcome: "review",
+        reason, hold: row.role === "result" }));
+      const hold = !decisions.length || decisions.some(decision => decision.hold);
+      plans.get(brief.id)!.reviews.push(makeReview(brief, { kind: "unresolved", reason, hold, decisions,
+        unresolvedItems: [reason] }));
+      await log("decision", { doi: entry.doi, briefId: brief.id, outcome: "review", reason, hold });
+    }
+    return true;
+  }
+  const notice = selectNotice(discovery.notices);
+  if (!notice) return false;
+  const doi = notice.doi.toLowerCase();
+  const type = noticeType(notice);
+  for (const superseded of discovery.notices.filter(candidate => candidate !== notice)) {
+    await log("decision", { doi: entry.doi, noticeDoi: superseded.doi, outcome: "superseded", winner: doi,
+      reason: type === "retraction" && noticeType(superseded) !== "retraction" ? "retraction takes precedence" : "latest notice takes precedence" });
+  }
+  const source = await fetchNoticeText(doi, entry.doi, signal);
+  await log("step", { step: "fetch_notice", doi: entry.doi, noticeDoi: doi, status: source.status, attempts: source.attempts });
+  let interpretation: Interpretation;
+  if (source.status === "text found" && source.verification === "verified") {
+    const title = entry.title || workTitle(await getCrossrefWork(entry.doi, signal).catch(() => {
+      signal.throwIfAborted();
+      return undefined;
+    }));
+    interpretation = title ? await interpreter.interpret({ text: source.text, noticeType: type, doi: entry.doi, title })
+      : { status: "unresolved", reason: "unresolved: original work title is unavailable" };
+  } else {
+    interpretation = { status: "unresolved", reason: "unresolved: " + (source.status === "text found" ? source.verification
+      : source.status === "unresolved" ? source.reason : source.status) };
+  }
+  await log("step", { step: "interpret", noticeDoi: doi, status: interpretation.status,
+    ...(interpretation.status === "unresolved" ? { reason: interpretation.reason } : {}) });
+  const unresolvedItems = interpretation.status === "unresolved" ? [interpretation.reason] :
+    interpretation.record.changes.flatMap((change, index) => change.verified ? [] : [`change ${index + 1}: ${change.reason}`]);
+  if (interpretation.status === "interpreted") {
+    for (const [index, { verified, reason }] of interpretation.record.changes.entries()) {
+      await log("decision", { noticeDoi: doi, change: index + 1, outcome: verified ? "verified" : "unverified", reason });
+    }
+  }
+  const decisions = matchNotice(notice, interpretation, entry.rows);
+  for (const { row, outcome, hold, reason } of decisions) {
+    await log("decision", { doi: entry.doi, noticeDoi: doi, briefId: row.brief_id, evidenceId: row.evidence_id, outcome, hold, reason });
+  }
+  const retractionQuote = type === "retraction" && source.status === "text found" && source.verification === "verified"
+    ? /\b(?:the authors|we) (?:have )?retracted (?:this|the) (?:paper|article)\b[^.!?]*[.!?]/i
+      .exec(normalizeText(source.text).replace(/\s+/g, " "))?.[0] : undefined;
+  for (const brief of entry.briefs) {
+    const plan = plans.get(brief.id)!;
+    const briefDecisions = decisions.filter(({ row }) => row.brief_id === brief.id);
+    const reviewed = briefDecisions.filter(({ outcome }) => outcome !== "unaffected");
+    plan.reasons.push(...briefDecisions.map(({ reason }) => reason));
+    if (briefDecisions.length && !reviewed.length) continue;
+    const hold = !briefDecisions.length || reviewed.some(decision => decision.hold);
+    const reason = reviewed.length ? [...new Set(reviewed.map(decision => decision.reason))].join("; ")
+      : "unresolved: brief cites a work with a notice without a mapped evidence row";
+    const issues = [...unresolvedItems, ...reviewed.filter(decision => decision.hold && decision.outcome === "review")
+      .map(decision => `${decision.row.evidence_id}: ${decision.reason}`)];
+    if (!briefDecisions.length) {
+      issues.push(reason);
+      await log("decision", { doi: entry.doi, noticeDoi: doi, briefId: brief.id, outcome: "review", hold, reason });
+    }
+    plan.reviews.push(makeReview(brief, { noticeDoi: doi, kind: type, decisions: reviewed, reason, hold,
+      unresolvedItems: issues, verifiedQuote: retractionQuote }));
+    if (type === "correction") plan.repairs.push(...reviewed.filter(decision => decision.outcome === "affected"));
+  }
+  return interpretation.status === "unresolved";
+}
+
+export async function runAgent({ root, mode, signal, env = process.env }: {
+  root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv;
+}): Promise<{ summaries: BriefSummary[]; tracePath: string; totalCost: number; unresolvedDois: number; error?: string }> {
+  const { path: tracePath, log } = await openTrace(root, signal);
+  await log("run_start", { mode });
+  const summaries: BriefSummary[] = [];
+  let interpreter: Interpreter | undefined;
+  let unresolvedDois = 0;
+  let failure: string | undefined;
+  try {
+    await withHttpTrace(mode, event => log("http_call", event),
+      (url, sha256) => log("write", { type: "http_recording", url, sha256 }), async () => {
+      const workspace = await loadWorkspace(root, signal);
+      await log("step", { step: "load_workspace", briefs: workspace.briefs.length, dois: workspace.dois.size, issues: workspace.issues });
+      interpreter = new Interpreter(join(root, "recordings", "model"), mode, signal, log, env);
+      const plans = new Map<string, Plan>();
+      for (const brief of workspace.briefs) {
+        const plan: Plan = { brief, reviews: [], repairs: [], reasons: [] };
+        plans.set(brief.id, plan);
+        addWorkspaceReview(plan);
+      }
+      for (const entry of workspace.dois.values()) {
+        if (await scanDoi(entry, plans, interpreter, signal, log)) unresolvedDois++;
+      }
+
+      await withStoreLock(root, signal, async () => {
+        const store = await loadStore(root, signal);
+        const reviews = [...plans.values()].flatMap(plan => applyReviews(store, plan.brief.id, plan.reviews));
+        if (reviews.length) await saveStore(root, store, signal);
+        for (const key of new Set(reviews)) {
+          const review = store.reviews[key];
+          await log("write", { type: "review", key, briefId: review.briefId, reason: review.reason });
+        }
+        for (const { brief, reviews: planned } of plans.values()) {
+          const hold = findHold(store, brief.id);
+          if (hold && planned.some(review => review.hold)) await log("write", { type: "hold", briefId: brief.id, ...hold });
+        }
+        await log("step", { step: "apply_policy", reviews: reviews.length });
+        for (const { brief, repairs, reviews: planned } of plans.values()) {
+          if (!repairs.length) continue;
+          const staged = await stageRepair(root, brief, repairs, signal, log);
+          const stagedReviews = planned.filter(review => review.kind === "correction" && review.values.some(value => value.proposed !== null));
+          for (const review of stagedReviews) {
+            review.stagedPaths = staged.paths;
+            review.agreement = staged.agreement;
+            review.unresolvedItems = [...new Set([...review.unresolvedItems, ...staged.issues])];
+          }
+          await saveStore(root, store, signal);
+          for (const review of stagedReviews) await log("write", { type: "review_stage", briefId: brief.id, noticeDoi: review.noticeDoi, agreement: staged.agreement });
+        }
+        for (const { brief, reasons, reviews: planned } of plans.values()) {
+          signal.throwIfAborted();
+          let chartPath: string | undefined;
+          try {
+            chartPath = await generateChart(root, brief, signal);
+            if (chartPath) await log("write", { type: "chart", briefId: brief.id, path: chartPath });
+          } catch {
+            signal.throwIfAborted();
+            await log("step", { step: "chart", briefId: brief.id, status: "failed" });
+          }
+          const hold = findHold(store, brief.id);
+          const decision = hold ? "held" : planned.length ? "review" : "unaffected";
+          const reason = hold?.reason ?? ([...new Set([...planned.map(review => review.reason), ...reasons])].join("; ") || "no known notice affects this brief");
+          await log("decision", { briefId: brief.id, outcome: decision, reason });
+          const result = await exportBrief(root, brief, store, chartPath, signal, log);
+          summaries.push({ briefId: brief.id, decision, reason, export: result });
+        }
+      });
+    });
+  } catch (error) {
+    failure = error instanceof BudgetExceeded ? "budget exceeded" : signal.aborted ? "cancelled"
+      : error instanceof Error ? error.message : "unresolved: unexpected run failure";
+  }
+  const totalCost = interpreter?.totalCost ?? 0;
+  await log("run_end", { status: failure ?? "completed", totalCost, unresolvedDois });
+  return { summaries, tracePath, totalCost, unresolvedDois, ...(failure ? { error: failure } : {}) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const controller = new AbortController();
+  const mode = process.argv.includes("--replay") ? "replay" : "live";
+  const env = mode === "replay" ? { ...process.env, ...inheritedModel } : process.env;
+  const result = await runAgent({ root: process.cwd(), mode, signal: controller.signal, env });
+  for (const summary of result.summaries) {
+    const output = summary.export.status === "exported" ? summary.export.status : `${summary.export.status} (${summary.export.reason})`;
+    console.log(`${summary.briefId} | ${summary.decision} | ${summary.reason} | ${output}`);
+  }
+  if (result.error) console.error(result.error);
+  if (result.unresolvedDois) console.log(`Unresolved DOI scans: ${result.unresolvedDois}`);
+  console.log(`Trace: ${result.tracePath}\nTotal cost: $${result.totalCost.toFixed(8)}`);
+  if (result.error || result.summaries.some(summary => summary.export.status === "failed")) process.exitCode = 1;
+}

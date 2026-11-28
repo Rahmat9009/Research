@@ -1,5 +1,7 @@
 import project from "../package.json" with { type: "json" };
 
+export const inheritedModel = { MODEL_PROVIDER: process.env.MODEL_PROVIDER, MODEL_NAME: process.env.MODEL_NAME };
+
 try {
   process.loadEnvFile();
 } catch (error) {

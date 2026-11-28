@@ -1,0 +1,11 @@
+{
+  "object": {
+    "kind": "retraction",
+    "resultsAffected": "yes",
+    "changes": []
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 40
+  }
+}

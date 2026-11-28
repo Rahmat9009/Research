@@ -1,0 +1,30 @@
+{
+  "object": {
+    "kind": "correction",
+    "resultsAffected": "yes",
+    "changes": [
+      {
+        "location": "Table 5, row 5",
+        "quantity": "Number of cohorts, IFA",
+        "scenario": "IFA",
+        "unit": "cohorts",
+        "oldValue": null,
+        "newValue": 1,
+        "quote": "Number of cohorts should indicate 1 for IFA"
+      },
+      {
+        "location": "Table 5, row 5",
+        "quantity": "Number of cohorts, CTS",
+        "scenario": "CTS",
+        "unit": "cohorts",
+        "oldValue": null,
+        "newValue": 3,
+        "quote": "Number of cohorts should indicate 1 for IFA and 3 for CTS."
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 850,
+    "outputTokens": 180
+  }
+}

@@ -1,0 +1,4 @@
+{"time":"2026-11-28T11:36:09.612Z","event":"run_start","command":"export","briefId":"a"}
+{"time":"2026-11-28T11:36:09.624Z","event":"export_attempt","briefId":"a"}
+{"time":"2026-11-28T11:36:09.624Z","event":"export_result","briefId":"a","status":"refused","reason":"row matches the original value in the verified correction"}
+{"time":"2026-11-28T11:36:09.626Z","event":"run_end","status":"Export refused for a — row matches the original value in the verified correction","totalCost":0}

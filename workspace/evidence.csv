@@ -1,10 +1,10 @@
-evidence_id,brief_id,claim_id,citekey,doi,quantity,scenario,value,unit,used_in
-A-E1,a,A1,brunner2024,10.1038/s43247-024-01808-7,Additional warming by 2500 compared with permanent storage,Net zero CO2 with 6 GtCO2 per year residual emissions; typical 100-year CO2 storage,1.1,°C,text;chart
-B-E1,b,B1,brunner2024,10.1038/s43247-024-01808-7,Study design,Net-zero pathways relying on CO2 removal with different storage durations compared with permanent storage,,,text
-C-E1,c,C1,charoud2026,10.1371/journal.pone.0340539,Forest loss prevented by IFA and CTS combined,"Guaviare, Colombia",1400,ha,text;chart
-C-E2,c,C2,charoud2026,10.1371/journal.pone.0340539,"Number of cohorts, IFA","Table 5 (Honest DiD results for the IFA and CTS programs), row 5",2,cohorts,table
-C-E3,c,C3,charoud2026,10.1371/journal.pone.0340539,"Number of cohorts, CTS","Table 5 (Honest DiD results for the IFA and CTS programs), row 5",4,cohorts,table
-D-E1,d,D1,kotz2024,10.1038/s41586-024-07219-0,Committed reduction in global income by 2049,Relative to a baseline without climate impacts,19,%,text;chart
-D-E2,d,D1,kotz2024,10.1038/s41586-024-07219-0,"Committed reduction in global income by 2049, likely range lower bound",Relative to a baseline without climate impacts,11,%,text
-D-E3,d,D1,kotz2024,10.1038/s41586-024-07219-0,"Committed reduction in global income by 2049, likely range upper bound",Relative to a baseline without climate impacts,29,%,text
-E-E1,e,E1,kotz2024,10.1038/s41586-024-07219-0,Context: retraction history,Literature note; no estimate used,,,text
+evidence_id,brief_id,claim_id,role,citekey,doi,quantity,scenario,value,unit,used_in
+A-E1,a,A1,result,brunner2024,10.1038/s43247-024-01808-7,Additional warming by 2500 compared with permanent storage,Net zero CO2 with 6 GtCO2 per year residual emissions; typical 100-year CO2 storage,1.1,°C,text;chart
+B-E1,b,B1,method,brunner2024,10.1038/s43247-024-01808-7,Study design,Net-zero pathways relying on CO2 removal with different storage durations compared with permanent storage,,,text
+C-E1,c,C1,result,charoud2026,10.1371/journal.pone.0340539,Forest loss prevented by IFA and CTS combined,"Guaviare, Colombia",1400,ha,text;chart
+C-E2,c,C2,result,charoud2026,10.1371/journal.pone.0340539,"Number of cohorts, IFA","Table 5 (Honest DiD results for the IFA and CTS programs), row 5",2,cohorts,table
+C-E3,c,C3,result,charoud2026,10.1371/journal.pone.0340539,"Number of cohorts, CTS","Table 5 (Honest DiD results for the IFA and CTS programs), row 5",4,cohorts,table
+D-E1,d,D1,result,kotz2024,10.1038/s41586-024-07219-0,Committed reduction in global income by 2049,Relative to a baseline without climate impacts,19,%,text;chart
+D-E2,d,D1,result,kotz2024,10.1038/s41586-024-07219-0,"Committed reduction in global income by 2049, likely range lower bound",Relative to a baseline without climate impacts,11,%,text
+D-E3,d,D1,result,kotz2024,10.1038/s41586-024-07219-0,"Committed reduction in global income by 2049, likely range upper bound",Relative to a baseline without climate impacts,29,%,text
+E-E1,e,E1,context,kotz2024,10.1038/s41586-024-07219-0,Context: retraction history,Literature note; no estimate used,,,text

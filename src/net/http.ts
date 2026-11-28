@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
@@ -10,8 +11,27 @@ const requestIntervalMs = 1_000;
 const maxRetries = 3;
 const credentialNames = new Set([
   "mailto", "key", "apikey", "xapikey", "keenableapikey", "token", "accesstoken", "authorization",
-  "proxyauthorization", "cookie", "password", "secret", "clientsecret", "crossrefapikey",
+  "proxyauthorization", "cookie", "password", "secret", "clientsecret", "crossrefapikey", "signature", "sig", "xgoogapikey",
+  "apitoken", "oauthtoken", "sessiontoken", "sessionid", "credential", "credentials", "clientid",
 ]);
+
+export type HttpMode = "live" | "replay";
+type HttpEvent = { url: string; status: number | null; sha256: string | null; mode: HttpMode; reason?: string };
+const httpContext = new AsyncLocalStorage<{ mode: HttpMode; trace: (event: HttpEvent) => Promise<void>;
+  recorded: (url: string, hash: string) => Promise<void> }>();
+
+export function withHttpTrace<T>(mode: HttpMode, trace: (event: HttpEvent) => Promise<void>,
+  recorded: (url: string, hash: string) => Promise<void>, run: () => Promise<T>): Promise<T> {
+  return httpContext.run({ mode, trace, recorded }, run);
+}
+
+export function httpMode(): string {
+  return httpContext.getStore()?.mode ?? process.env.AGENT_MODE ?? "live";
+}
+
+async function traceHttp(event: HttpEvent): Promise<void> {
+  await httpContext.getStore()?.trace(event);
+}
 
 export type TextResponse = {
   url: string;
@@ -34,8 +54,8 @@ function ensureActive(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Cancelled();
 }
 
-function sha256(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
+export function sha256(text: string | Uint8Array): string {
+  return createHash("sha256").update(text).digest("hex");
 }
 
 function isCredential(name: string): boolean {
@@ -45,7 +65,7 @@ function isCredential(name: string): boolean {
 function stripQueryCredentials(url: URL, secrets: Set<string>): void {
   url.hash = "";
   for (const name of new Set(url.searchParams.keys())) {
-    if (!isCredential(name)) continue;
+    if (!isCredential(name) && !/^(?:x-amz-|x-goog-)/i.test(name)) continue;
     for (const value of url.searchParams.getAll(name)) if (value) secrets.add(value);
     url.searchParams.delete(name);
   }
@@ -69,7 +89,7 @@ function recordingUrl(url: URL, secrets: Set<string>): string {
   return redact(safe.href, secrets);
 }
 
-function redact(text: string, secrets: Set<string>): string {
+export function redact(text: string, secrets: Set<string>): string {
   const variants = new Set<string>();
   for (const secret of secrets) {
     variants.add(secret);
@@ -81,6 +101,37 @@ function redact(text: string, secrets: Set<string>): string {
     text = text.replaceAll(value, "[redacted]");
   }
   return text;
+}
+
+export function checkedProviderFetch(origin: string, signal: AbortSignal,
+  preflight: (body: string) => void): typeof fetch {
+  return async (input, init) => {
+    ensureActive(signal);
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin !== origin || url.username || url.password || request.method !== "POST") {
+      throw new Error("request refused by the egress allowlist");
+    }
+    const safeUrl = new URL(url);
+    // Provider endpoints do not need query parameters for trace identification.
+    safeUrl.search = "";
+    safeUrl.hash = "";
+    preflight(await request.clone().text());
+    let status: number | null = null;
+    let digest: string | null = null;
+    let response: Response;
+    try {
+      response = await fetch(request, { signal: AbortSignal.any([signal, request.signal]), redirect: "error" });
+      status = response.status;
+      digest = sha256(new Uint8Array(await response.clone().arrayBuffer()));
+    } catch {
+      await traceHttp({ url: safeUrl.href, status, sha256: digest, mode: "live", reason: "provider request failed" });
+      ensureActive(signal);
+      throw new Error("provider request failed");
+    }
+    await traceHttp({ url: safeUrl.href, status, sha256: digest, mode: "live" });
+    return response;
+  };
 }
 
 function retryAfterMs(value: string | null): number {
@@ -164,8 +215,25 @@ export async function getText(input: string | URL, { headers, signal }: Options 
   }
   const safeUrl = recordingUrl(url, secrets);
   const file = new URL(sha256("GET " + safeUrl) + ".json", recordingDirectory);
-  const mode = process.env.AGENT_MODE ?? "live";
-  if (mode === "replay") return readRecording(file, safeUrl, signal);
+  const mode = httpMode();
+  if (mode === "replay") {
+    let response: TextResponse;
+    try {
+      response = await readRecording(file, safeUrl, signal);
+    } catch (error) {
+      if (error instanceof Cancelled) throw error;
+      const reason = error instanceof Error ? error.message : "recording unavailable";
+      await traceHttp({ url: safeUrl, status: null, sha256: null, mode, reason });
+      if (reason === "not in recording" && httpContext.getStore() && url.origin === "https://api.keenable.ai"
+          && url.pathname === "/v1/fetch") {
+        url.pathname = "/v1/fetch/public";
+        return getText(url, { signal });
+      }
+      throw error;
+    }
+    await traceHttp({ url: safeUrl, status: response.status, sha256: response.sha256, mode });
+    return response;
+  }
   if (mode !== "live") throw new Error("invalid AGENT_MODE");
 
   const host = url.hostname;
@@ -189,6 +257,7 @@ export async function getText(input: string | URL, { headers, signal }: Options 
       nextRequestAt.set(host, performance.now() + requestIntervalMs);
       response = await pending;
     } catch {
+      await traceHttp({ url: safeUrl, status: null, sha256: null, mode, reason: "network request failed" });
       ensureActive(signal);
       throw new Error(timeout.aborted ? "request timed out" : "network request failed");
     }
@@ -202,7 +271,8 @@ export async function getText(input: string | URL, { headers, signal }: Options 
       const backoff = attempt < maxRetries ? requestIntervalMs * 2 ** attempt : 0;
       nextRequestAt.set(host, Math.max(nextRequestAt.get(host) ?? 0, now + serverDelay, now + backoff));
       if (attempt < maxRetries) {
-        await response.body?.cancel().catch(() => undefined);
+        const retryBody = await response.text().catch(() => undefined);
+        await traceHttp({ url: safeUrl, status, sha256: retryBody === undefined ? null : sha256(redact(retryBody, secrets)), mode });
         continue;
       }
     }
@@ -211,12 +281,17 @@ export async function getText(input: string | URL, { headers, signal }: Options 
     try {
       body = redact(await response.text(), secrets);
     } catch {
+      await traceHttp({ url: safeUrl, status, sha256: null, mode, reason: "response body unavailable" });
       ensureActive(signal);
       throw new Error(timeout.aborted ? "request timed out" : "response body unavailable");
     }
     ensureActive(signal);
     const result = { url: safeUrl, status, fetchedAt, body, sha256: sha256(body) };
-    if (status === 200) await saveRecording(file, result, signal);
+    await traceHttp({ url: safeUrl, status, sha256: result.sha256, mode });
+    if (status === 200) {
+      await saveRecording(file, result, signal);
+      await httpContext.getStore()?.recorded(safeUrl, result.sha256);
+    }
     ensureActive(signal);
     return result;
   }

@@ -1,5 +1,5 @@
 {
-  "name": "research-crossref-spike",
+  "name": "research-correction-agent",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,13 +7,27 @@
     "node": ">=22"
   },
   "scripts": {
+    "agent": "tsx src/agent/run.ts",
+    "agent:replay": "tsx src/agent/run.ts --replay",
+    "export": "tsx src/export/cli.ts",
     "sources:check": "tsx src/sources/check.ts",
-    "test": "node --import tsx --test tests/sources.test.ts",
+    "test": "node --import tsx --test tests/sources.test.ts tests/agent.test.ts",
     "typecheck": "tsc"
   },
   "devDependencies": {
+    "@types/markdown-it": "14.2.0",
     "@types/node": "22.20.2",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "3.0.146",
+    "@ai-sdk/google": "3.0.152",
+    "@ai-sdk/openai": "3.0.88",
+    "ai": "6.0.235",
+    "csv-parse": "6.2.1",
+    "markdown-it": "14.3.3",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   }
 }

@@ -1,0 +1,37 @@
+import type { Decision } from "../agent/match.js";
+import type { Brief } from "../workspace/index.js";
+import { reviewKey, type Review, type Store } from "./store.js";
+
+export function noticeLink(doi: string): string {
+  return "https://doi.org/" + doi.split("/").map(encodeURIComponent).join("/");
+}
+
+export function makeReview(brief: Brief, { noticeDoi = null, kind, decisions = [], reason, hold, unresolvedItems = [],
+  verifiedQuote = null, evidenceIds = [] }: { noticeDoi?: string | null; kind: string; decisions?: Decision[];
+    reason: string; hold: boolean; unresolvedItems?: string[]; verifiedQuote?: string | null; evidenceIds?: string[] }): Review {
+  return {
+    briefId: brief.id, kind, noticeDoi, link: noticeDoi ? noticeLink(noticeDoi) : null,
+    evidenceIds: [...new Set([...evidenceIds, ...decisions.map(({ row }) => row.evidence_id)])].sort(),
+    reason, hold, verifiedQuote: verifiedQuote ?? decisions.find(({ change }) => change?.verified)?.change?.quote ?? null,
+    values: decisions.map(({ row, change, outcome }) => ({ evidenceId: row.evidence_id,
+      original: row.value, proposed: outcome === "affected" && change?.verified ? change.newValue : null,
+      verifiedQuote: change?.verified ? change.quote : verifiedQuote })),
+    affectedOutputs: [...new Set(decisions.flatMap(({ row }) => row.used_in.split(";")))].sort(),
+    unresolvedItems: [...new Set(unresolvedItems)], stagedPaths: [], agreement: null,
+  };
+}
+
+export function applyReviews(store: Store, briefId: string, reviews: Review[]): string[] {
+  const keys = reviews.map(review => {
+    const key = reviewKey(review);
+    if (review.hold || !store.reviews[key]?.hold) store.reviews[key] = review;
+    return key;
+  });
+  const held = reviews.filter(review => review.hold);
+  if (held.length) {
+    const reason = [...new Set(held.map(review => review.reason))].join("; ");
+    Object.defineProperty(store.holds, briefId, { value: { reason, reviewKeys: held.map(reviewKey) }, enumerable: true,
+      configurable: true, writable: true });
+  }
+  return keys;
+}

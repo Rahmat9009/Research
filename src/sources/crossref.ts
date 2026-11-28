@@ -1,4 +1,4 @@
-import { Cancelled, getText } from "../net/http.js";
+import { Cancelled, getText, httpMode } from "../net/http.js";
 import { parseJson, reasonFor, record, requireSuccess } from "./response.js";
 
 const crossref = "https://api.crossref.org";
@@ -22,7 +22,7 @@ function crossrefUrl(path: string, params: Record<string, string> = {}): URL {
   const mailto = process.env.CROSSREF_MAILTO?.trim();
   if (mailto) {
     url.searchParams.set("mailto", mailto);
-  } else if (process.env.AGENT_MODE !== "replay" && !warnedAboutPublicPool) {
+  } else if (httpMode() !== "replay" && !warnedAboutPublicPool) {
     console.warn("CROSSREF_MAILTO is empty. Using Crossref's lower-limit public pool.");
     warnedAboutPublicPool = true;
   }

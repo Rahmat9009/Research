@@ -1,0 +1,5 @@
+{"time":"2026-11-28T11:36:10.452Z","event":"run_start","command":"export","briefId":"b"}
+{"time":"2026-11-28T11:36:10.497Z","event":"export_attempt","briefId":"b"}
+{"time":"2026-11-28T11:36:10.501Z","event":"write","type":"export","briefId":"b","path":"C:\\dev\\Research\\exports\\b.html"}
+{"time":"2026-11-28T11:36:10.502Z","event":"export_result","briefId":"b","status":"exported","path":"C:\\dev\\Research\\exports\\b.html"}
+{"time":"2026-11-28T11:36:10.504Z","event":"run_end","status":"completed","totalCost":0}

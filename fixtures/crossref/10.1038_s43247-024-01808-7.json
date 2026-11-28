@@ -1,8 +1,8 @@
 {
   "requestedDoi": "10.1038/s43247-024-01808-7",
-  "url": "https://api.crossref.org/works?filter=updates%3A10.1038%2Fs43247-024-01808-7",
+  "url": "https://api.crossref.org/works?filter=updates%3A10.1038%2Fs43247-024-01808-7&rows=100",
   "status": 200,
-  "fetchedAt": "2026-11-28T04:44:03.389Z",
+  "fetchedAt": "2026-11-28T04:57:28.569Z",
   "body": {
     "status": "ok",
     "message-type": "work-list",
@@ -263,7 +263,7 @@
           "article-number": "713"
         }
       ],
-      "items-per-page": 20,
+      "items-per-page": 100,
       "query": {
         "start-index": 0,
         "search-terms": null

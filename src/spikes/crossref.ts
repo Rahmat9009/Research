@@ -20,6 +20,11 @@ try {
   }
 }
 
+const mailto = process.env.CROSSREF_MAILTO?.trim();
+if (!mailto) {
+  console.warn("CROSSREF_MAILTO is empty. Using Crossref's lower-limit public pool.");
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
     return value as Record<string, unknown>;
@@ -56,8 +61,9 @@ async function saveFixture(fixture: {
 async function fetchUpdates(requestedDoi: string): Promise<unknown> {
   const url = new URL("https://api.crossref.org/works");
   url.searchParams.set("filter", `updates:${requestedDoi}`);
+  url.searchParams.set("rows", "100");
   const fixtureUrl = url.href;
-  url.searchParams.set("mailto", process.env.CROSSREF_MAILTO ?? "");
+  if (mailto) url.searchParams.set("mailto", mailto);
 
   for (let attempt = 0; ; attempt++) {
     let wait = nextRequestAt - performance.now();
@@ -77,22 +83,26 @@ async function fetchUpdates(requestedDoi: string): Promise<unknown> {
     }
 
     const status = response.status;
-    const fetchedAt = new Date().toISOString();
-    const retryable = status === 429 || (status >= 500 && status < 600);
-    const retryAt = performance.now() + retryAfterMs(response.headers.get("Retry-After"));
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      if (response.ok) {
+    if (status === 200) {
+      const fetchedAt = new Date().toISOString();
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
         throw new Error(signal.aborted ? "request timed out" : "response was not valid JSON");
       }
+      await saveFixture({ requestedDoi, url: fixtureUrl, status, fetchedAt, body });
+      return body;
     }
 
-    if (body !== undefined) {
-      await saveFixture({ requestedDoi, url: fixtureUrl, status, fetchedAt, body });
+    const retryable = status === 429 || (status >= 500 && status < 600);
+    const retryAt = performance.now() + retryAfterMs(response.headers.get("Retry-After"));
+    let detail = await response.text().catch(() => "(response body unavailable)");
+    if (mailto) {
+      const encodedMailto = new URLSearchParams({ mailto }).toString().slice("mailto=".length);
+      detail = detail.replaceAll(mailto, "[redacted]").replaceAll(encodedMailto, "[redacted]");
     }
-    if (response.ok) return body;
+    console.error("%s | HTTP %d | %j", requestedDoi, status, detail);
     if (!retryable || attempt === maxRetries) throw new Error(`HTTP ${status}`);
 
     const backoffMs = requestIntervalMs * 2 ** attempt;
@@ -122,8 +132,13 @@ function updateDate(value: unknown): string | undefined {
 }
 
 function readNotices(body: unknown, originalDoi: string): Notice[] {
-  const items = record(record(body)?.message)?.items;
+  const message = record(record(body)?.message);
+  const items = message?.items;
   if (!Array.isArray(items)) throw new Error("response is missing message.items");
+  const totalResults = message?.["total-results"];
+  if (typeof totalResults === "number" && totalResults > items.length) {
+    throw new Error("more notices than one page");
+  }
 
   const originalKey = originalDoi.toLowerCase();
   const notices = new Map<string, Notice>();

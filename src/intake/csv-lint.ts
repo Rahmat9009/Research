@@ -75,6 +75,7 @@ export function lintCsv(text: string): string[] {
   if (delimiter !== ",") report(first + 1, `different delimiter (${describeDelimiter(delimiter)}, expected comma)`);
   if (headerRow.open || headerRow.malformed) report(first + 1, "unbalanced quotes in header");
   const data: Row[] = [];
+  const idRows: Row[] = [];
   const totals: Row[] = [];
   for (let index = first + 1; index < lines.length; index++) {
     if (!lines[index].trim()) continue;
@@ -89,6 +90,7 @@ export function lintCsv(text: string): string[] {
       text += "\n" + lines[++index];
       parsed = combined;
     }
+    const malformed = parsed.open || parsed.malformed || parsed.fields.length !== header.length;
     if (parsed.open || parsed.malformed) report(line, "unbalanced quotes");
     if (parsed.fields.length !== header.length) {
       report(line, `wrong column count (${parsed.fields.length}, expected ${header.length})`);
@@ -103,12 +105,17 @@ export function lintCsv(text: string): string[] {
         parsed = splitRow(text, alternative);
       }
     }
+    if (malformed && !totalLabel.test(parsed.fields[0])) idRows.push({ fields: parsed.fields.slice(0, 1), line });
     if (parsed.open || parsed.malformed) {
       for (const issue of calendarProblems(text)) report(line, issue);
       continue;
     }
     if (parsed.fields.some(field => totalLabel.test(field))) totals.push({ fields: parsed.fields, line });
-    else data.push({ fields: parsed.fields, line });
+    else {
+      const row = { fields: parsed.fields, line };
+      data.push(row);
+      if (!malformed) idRows.push(row);
+    }
   }
 
   for (const [index, name] of names.entries()) {
@@ -116,7 +123,7 @@ export function lintCsv(text: string): string[] {
     const firstLines = new Map<string, number>();
     const duplicates: { line: number; value: string; earlier: number }[] = [];
     let populated = 0;
-    for (const { fields, line } of data) {
+    for (const { fields, line } of idRows) {
       const value = fields[index]?.trim();
       if (!value) continue;
       populated++;

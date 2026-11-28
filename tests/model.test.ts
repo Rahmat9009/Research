@@ -156,8 +156,11 @@ for (const status of [401, 403, 404]) {
     assert.equal(interpreter.unavailableReason, reason);
     assert.equal(interpreter.totalCost, 0);
     assert.equal(fetch.mock.callCount(), 1);
-    const [attempt] = log.mock.calls;
-    assert.equal(attempt.arguments[0], "model_call");
+    const [start, finish, attempt] = log.mock.calls;
+    assert.deepEqual([start, finish, attempt].map(call => call.arguments[0]), ["model_start", "model_finish", "model_call"]);
+    assert.equal(finish.arguments[1]?.callId, start.arguments[1]?.callId);
+    assert.equal(finish.arguments[1]?.status, "failed");
+    assert.equal(typeof finish.arguments[1]?.durationMs, "number");
     assert.equal(attempt.arguments[1]?.cost, 0);
     assert.equal(attempt.arguments[1]?.httpStatus, status);
   });
@@ -175,4 +178,27 @@ test("malformed output, missing usage and transient provider errors never produc
   assert.equal(fetch.mock.callCount(), 3);
   assert.equal(interpreter.totalCost, 0);
   assert.equal(interpreter.unavailableReason, undefined);
+});
+
+test("aborting a live interpretation cancels the provider fetch and finishes its trace", { timeout: 5000 }, async t => {
+  const controller = new AbortController();
+  let dispatch!: (signal: AbortSignal) => void;
+  const started = new Promise<AbortSignal>(resolve => { dispatch = resolve; });
+  t.mock.method(globalThis, "fetch", (_request: Request, init: RequestInit) => new Promise((_resolve, reject) => {
+    const signal = init.signal!;
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    dispatch(signal);
+  }));
+  const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
+  const interpreter = new Interpreter("in-memory", "live", controller.signal, log, credentials, disabledRecordingIO);
+  const pending = interpreter.interpret(input);
+  const network = await started;
+  controller.abort(new Error("test cancellation"));
+  await assert.rejects(pending, /test cancellation/);
+  assert.equal(network.aborted, true);
+  const [start, finish] = log.mock.calls;
+  assert.deepEqual(log.mock.calls.map(call => call.arguments[0]), ["model_start", "model_finish"]);
+  assert.equal(finish.arguments[1]?.callId, start.arguments[1]?.callId);
+  assert.equal(finish.arguments[1]?.status, "cancelled");
+  assert.equal(interpreter.totalCost, 0);
 });

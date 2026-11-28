@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { checkStop } from "../agent/stop.js";
 import { idPattern } from "../workspace/evidence.js";
 import { atomicWrite, missing } from "../workspace/files.js";
 
@@ -46,9 +47,10 @@ export function findHold(store: Store, briefId: string): Store["holds"][string] 
 }
 
 export async function withStoreLock<T>(root: string, signal: AbortSignal, action: () => Promise<T>): Promise<T> {
-  signal.throwIfAborted();
+  checkStop(signal);
   const directory = join(root, "state");
   await mkdir(directory, { recursive: true });
+  checkStop(signal);
   const path = join(directory, "store.lock");
   const lock = await open(path, "wx").catch(error => {
     if (error instanceof Error && "code" in error && error.code === "EEXIST") {

@@ -7,8 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "agent": "tsx src/agent/run.ts",
-    "agent:replay": "tsx src/agent/run.ts --replay",
+    "agent": "node --import tsx src/agent/run.ts",
+    "agent:replay": "node --import tsx src/agent/run.ts --replay",
+    "monitor": "tsx src/monitor/server.ts",
+    "stop": "tsx src/agent/stop.ts",
     "export": "tsx src/export/cli.ts",
     "intake": "tsx src/intake/cli.ts",
     "trap:notice": "tsx src/intake/poisoned.ts",

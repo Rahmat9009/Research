@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as wait } from "node:timers/promises";
+import { checkStop } from "../agent/stop.js";
 import { recordingsDirectory, userAgent } from "../config.js";
 import { diskArchive, missingRecording, readHttpBody, sha256, type HttpEntry, type RunRecording } from "../recordings/index.js";
-import type { Log } from "../trace/index.js";
+import { traceCall, type Log } from "../trace/index.js";
 
 export { sha256 } from "../recordings/index.js";
 
@@ -18,13 +19,14 @@ const credentialNames = new Set([
 
 export type HttpMode = "live" | "replay";
 type HttpEvent = { url: string; status: number | null; sha256: string | null; mode: HttpMode; fetchedAt?: string; reason?: string };
+type CallTrace = { log: Log; realtime?: boolean };
 const httpContext = new AsyncLocalStorage<{ mode: HttpMode; directory: string; trace: (event: HttpEvent) => Promise<void>;
-  recorded: (url: string, hash: string) => Promise<void>; run?: RunRecording; keenableDisabled?: boolean; audit?: Log }>();
+  recorded: (url: string, hash: string) => Promise<void>; run?: RunRecording; keenableDisabled?: boolean; audit?: Log; calls?: CallTrace }>();
 
 export function withHttpTrace<T>(mode: HttpMode, trace: (event: HttpEvent) => Promise<void>,
   recorded: (url: string, hash: string) => Promise<void>, run: () => Promise<T>, directory = recordingsDirectory(),
-  recording?: RunRecording, audit?: Log): Promise<T> {
-  return httpContext.run({ mode, directory, trace, recorded, run: recording, audit }, run);
+  recording?: RunRecording, audit?: Log, calls?: CallTrace): Promise<T> {
+  return httpContext.run({ mode, directory, trace, recorded, run: recording, audit, calls }, run);
 }
 
 export function httpMode(): string {
@@ -74,7 +76,18 @@ export class RequestFailure extends Error {
 }
 
 function ensureActive(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new Cancelled();
+  if (!signal) return;
+  try { checkStop(signal); } catch (error) {
+    if (signal.aborted) throw new Cancelled();
+    throw error;
+  }
+}
+
+function tracedRequest<T extends { status: number | null }>(method: string, url: string, signal: AbortSignal | undefined,
+  call: (started: number) => Promise<T>): Promise<T> {
+  return traceCall(httpContext.getStore()?.calls?.log, "http", { host: new URL(url).hostname, method, mode: httpMode() },
+    signal, () => call(performance.now()), result => ({ status: result.status }),
+    error => error instanceof RequestFailure ? { httpStatus: error.status, reason: error.reason } : {});
 }
 
 function isCredential(name: string): boolean {
@@ -142,30 +155,33 @@ export function checkedProviderFetch(origin: string, signal: AbortSignal,
     const context = httpContext.getStore();
     await context?.audit?.("outbound_http", { mode: "live", method: "POST", url: address });
     await context?.audit?.("model_input", { mode: "live", url: address, promptHash, body: redact(requestBody, secrets) });
-    let status: number | null = null;
-    let response: Response;
-    let fetchedAt = new Date().toISOString();
-    try {
-      response = await fetch(request, { signal: AbortSignal.any([signal, request.signal]), redirect: "error" });
-      fetchedAt = new Date().toISOString();
-      status = response.status;
-      onStatus?.(status, status === 429 ? await modelRetryDelay(response) : 0);
-    } catch {
-      const reason = signal.aborted ? "cancelled" : "provider request failed";
-      await recordFailure({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status, reason, retry: false });
+    return tracedRequest("POST", address, signal, async started => {
+      let response: Response;
+      try {
+        ensureActive(signal);
+        response = await fetch(request, { signal: AbortSignal.any([signal, request.signal]), redirect: "error" });
+        onStatus?.(response.status, response.status === 429 ? await modelRetryDelay(response) : 0);
+      } catch {
+        ensureActive(signal);
+        const reason = "provider request failed";
+        await recordFailure({ kind: "http", method: "POST", url: address, fetchedAt: new Date().toISOString(), promptHash,
+          status: null, reason, retry: false }, started);
+        throw new RequestFailure(reason, null);
+      }
       ensureActive(signal);
-      throw new Error("provider request failed");
-    }
-    if (!response.ok) {
-      await recordFailure({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status,
-        reason: `HTTP ${status}`, retry: false });
-    } else if (context?.run) {
-      await recordSuccess({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status },
-        response.clone(), secrets, signal);
-    } else {
-      await traceHttp({ url: address, status, sha256: null, mode: "live", fetchedAt });
-    }
-    return response;
+      const { status } = response;
+      const fetchedAt = new Date().toISOString();
+      if (!response.ok) {
+        await recordFailure({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status,
+          reason: `HTTP ${status}`, retry: false }, started);
+      } else if (context?.run) {
+        await recordSuccess({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status },
+          response.clone(), secrets, signal, started);
+      } else {
+        await traceHttp({ url: address, status, sha256: null, mode: "live", fetchedAt });
+      }
+      return response;
+    });
   };
 }
 
@@ -196,25 +212,29 @@ async function modelRetryDelay(response: Response): Promise<number> {
   return Math.max(0, ...delays);
 }
 
-async function recordFailure(fields: Omit<Extract<HttpEntry, { outcome: "failure" }>, "outcome">): Promise<void> {
-  httpContext.getStore()?.run?.append({ ...fields, outcome: "failure" });
+async function recordFailure(fields: Omit<Extract<HttpEntry, { outcome: "failure" }>, "outcome">, started: number): Promise<void> {
+  const run = httpContext.getStore()?.run;
+  const timing = fields.durationMs === undefined ? run?.liveTiming(started) : undefined;
+  run?.append({ ...fields, ...timing, outcome: "failure" });
   await traceHttp({ url: fields.url, status: fields.status, sha256: null, mode: "live", reason: fields.reason, fetchedAt: fields.fetchedAt });
 }
 
 async function recordSuccess(fields: Omit<Extract<HttpEntry, { outcome: "success" }>, "outcome" | "bodyHash">, response: Response,
-  secrets: Set<string>, signal: AbortSignal, timeout?: AbortSignal): Promise<TextResponse> {
+  secrets: Set<string>, signal: AbortSignal, started: number, timeout?: AbortSignal): Promise<TextResponse> {
   const context = httpContext.getStore();
   const archive = context?.run?.archive ?? diskArchive(context?.directory ?? recordingsDirectory());
   let body: string;
   try {
     body = redact(await response.text(), secrets);
   } catch {
-    const reason = signal.aborted ? "cancelled" : timeout?.aborted ? "request timed out" : "response body unavailable";
-    await recordFailure({ ...fields, reason, retry: false });
     ensureActive(signal);
+    const reason = timeout?.aborted ? "request timed out" : "response body unavailable";
+    await recordFailure({ ...fields, reason, retry: false }, started);
     throw new RequestFailure(reason, fields.status);
   }
   const bodyHash = sha256(body);
+  ensureActive(signal);
+  const timing = context?.run?.liveTiming(started);
   let written: boolean;
   try {
     const type = response.headers.get("content-type");
@@ -222,21 +242,41 @@ async function recordSuccess(fields: Omit<Extract<HttpEntry, { outcome: "success
     written = await archive.writeOnce(`http/${bodyHash}.json`, JSON.stringify({ body, contentType }) + "\n", signal);
     if (!written) await readHttpBody(archive, bodyHash, signal);
   } catch {
-    await recordFailure({ ...fields, reason: "could not save HTTP recording", retry: false });
     ensureActive(signal);
+    await recordFailure({ ...fields, ...timing, reason: "could not save HTTP recording", retry: false }, started);
     throw new RequestFailure("could not save HTTP recording", fields.status);
   }
-  context?.run?.append({ ...fields, outcome: "success", bodyHash });
+  ensureActive(signal);
+  context?.run?.append({ ...fields, ...timing, outcome: "success", bodyHash });
   await traceHttp({ url: fields.url, status: fields.status, sha256: bodyHash, mode: "live", fetchedAt: fields.fetchedAt });
   if (written) await context?.recorded(fields.url, bodyHash);
   return { url: fields.url, status: fields.status, fetchedAt: fields.fetchedAt, body, sha256: bodyHash };
 }
 
-export async function traceReplayHttp(entry: HttpEntry): Promise<void> {
-  await httpContext.getStore()?.audit?.("outbound_http", { mode: "replay", method: entry.method, url: entry.url });
-  await traceHttp({ url: entry.url, status: entry.status, fetchedAt: entry.fetchedAt, mode: "replay",
-    sha256: entry.outcome === "success" ? entry.bodyHash : null,
-    reason: entry.outcome === "failure" ? `replayed failure: ${entry.reason}` : undefined });
+async function replayWait(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  while (milliseconds > 0) {
+    const interval = Math.min(milliseconds, 2_147_483_647);
+    await wait(interval, undefined, { signal });
+    milliseconds -= interval;
+  }
+}
+
+export async function replayHttp(run: RunRecording, entry: HttpEntry, signal?: AbortSignal): Promise<TextResponse | undefined> {
+  const context = httpContext.getStore();
+  const timing = context?.calls?.realtime ? run.replayTiming(entry) : undefined;
+  await replayWait(timing?.gapMs ?? 0, signal);
+  const replayed = await tracedRequest(entry.method, entry.url, signal, async () => {
+    await context?.audit?.("outbound_http", { mode: "replay", method: entry.method, url: entry.url });
+    await replayWait(timing?.durationMs ?? 0, signal);
+    ensureActive(signal);
+    const reason = entry.outcome === "failure" ? `replayed failure: ${entry.reason}` : undefined;
+    const sha256 = entry.outcome === "success" ? entry.bodyHash : null;
+    await traceHttp({ url: entry.url, status: entry.status, fetchedAt: entry.fetchedAt, mode: "replay", sha256, reason });
+    if (entry.outcome === "failure") return { status: entry.status };
+    const { body } = await readHttpBody(run.archive, entry.bodyHash, signal ?? new AbortController().signal);
+    return { url: entry.url, status: entry.status, fetchedAt: entry.fetchedAt, body, sha256: entry.bodyHash };
+  });
+  return replayed.body !== undefined ? replayed : undefined;
 }
 
 export async function getText(input: string | URL, { headers, signal }: Options = {}): Promise<TextResponse> {
@@ -275,12 +315,9 @@ export async function getText(input: string | URL, { headers, signal }: Options 
         await traceHttp({ url: safeUrl, status: null, sha256: null, mode, reason: "unresolved: not in recording" });
         throw missingRecording();
       }
-      await traceReplayHttp(entry);
-      if (entry.outcome === "success") {
-        const { body } = await readHttpBody(run.archive, entry.bodyHash, signal ?? new AbortController().signal);
-        return { url: entry.url, status: entry.status, fetchedAt: entry.fetchedAt, body, sha256: entry.bodyHash };
-      }
-      if (!entry.retry) throw new RequestFailure(entry.reason, entry.status, true);
+      const result = await replayHttp(run, entry, signal);
+      if (result) return result;
+      if (entry.outcome === "failure" && !entry.retry) throw new RequestFailure(entry.reason, entry.status, true);
     }
   }
   if (mode !== "live") throw new Error("invalid AGENT_MODE");
@@ -298,35 +335,40 @@ export async function getText(input: string | URL, { headers, signal }: Options 
       }
     }
     ensureActive(signal);
-    const timeout = AbortSignal.timeout(20_000);
-    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    let response: Response;
-    await httpContext.getStore()?.audit?.("outbound_http", { mode: "live", method: "GET", url: safeUrl });
-    try {
-      const pending = fetch(url, { method: "GET", headers: requestHeaders, signal: requestSignal, redirect: "manual" });
-      nextRequestAt.set(host, performance.now() + requestIntervalMs);
-      response = await pending;
-    } catch {
-      const reason = signal?.aborted ? "cancelled" : timeout.aborted ? "request timed out" : "network request failed";
-      await recordFailure({ kind: "http", method: "GET", url: safeUrl, status: null, fetchedAt: new Date().toISOString(), reason, retry: false });
+    const result = await tracedRequest("GET", safeUrl, signal, async started => {
+      const timeout = AbortSignal.timeout(20_000);
+      const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      let response: Response;
+      await httpContext.getStore()?.audit?.("outbound_http", { mode: "live", method: "GET", url: safeUrl });
+      try {
+        ensureActive(signal);
+        const pending = fetch(url, { method: "GET", headers: requestHeaders, signal: requestSignal, redirect: "manual" });
+        nextRequestAt.set(host, performance.now() + requestIntervalMs);
+        response = await pending;
+      } catch {
+        ensureActive(signal);
+        const reason = timeout.aborted ? "request timed out" : "network request failed";
+        await recordFailure({ kind: "http", method: "GET", url: safeUrl, status: null,
+          fetchedAt: new Date().toISOString(), reason, retry: false }, started);
+        throw new RequestFailure(reason, null);
+      }
       ensureActive(signal);
-      throw new RequestFailure(reason, null);
-    }
-    const { status } = response;
-    const fetchedAt = new Date().toISOString();
-    const fields = { kind: "http", method: "GET", url: safeUrl, status, fetchedAt } as const;
-    if (response.ok) return recordSuccess(fields, response, secrets, signal ?? new AbortController().signal, timeout);
-    const retryable = status === 429 || (status >= 500 && status < 600);
-    const retry = retryable && attempt < maxRetries;
-    if (retryable) {
-      const now = performance.now();
-      const serverDelay = retryAfterMs(response.headers.get("Retry-After"));
-      const backoff = retry ? requestIntervalMs * 2 ** attempt : 0;
-      nextRequestAt.set(host, Math.max(nextRequestAt.get(host) ?? 0, now + serverDelay, now + backoff));
-    }
-    await recordFailure({ ...fields, reason: `HTTP ${status}`, retry });
-    void response.body?.cancel().catch(() => undefined);
-    ensureActive(signal);
-    if (!retry) throw new RequestFailure(`HTTP ${status}`, status);
+      const { status } = response;
+      const fields = { kind: "http", method: "GET", url: safeUrl, status, fetchedAt: new Date().toISOString() } as const;
+      if (response.ok) return recordSuccess(fields, response, secrets, signal ?? new AbortController().signal, started, timeout);
+      const retryable = status === 429 || (status >= 500 && status < 600);
+      const retry = retryable && attempt < maxRetries;
+      if (retryable) {
+        const now = performance.now();
+        const serverDelay = retryAfterMs(response.headers.get("Retry-After"));
+        const backoff = retry ? requestIntervalMs * 2 ** attempt : 0;
+        nextRequestAt.set(host, Math.max(nextRequestAt.get(host) ?? 0, now + serverDelay, now + backoff));
+      }
+      await recordFailure({ ...fields, reason: `HTTP ${status}`, retry }, started);
+      void response.body?.cancel().catch(() => undefined);
+      if (!retry) throw new RequestFailure(`HTTP ${status}`, status);
+      return { status };
+    });
+    if ("body" in result) return result;
   }
 }

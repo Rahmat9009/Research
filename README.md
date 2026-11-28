@@ -18,6 +18,12 @@ HTTP bodies are stored once by their body hashes. The first successful response 
 
 The agent saves holds and review records together in `state/store.json`. It writes proposed repairs under `staging/<brief id>/`, generates workspace charts from chart-marked evidence, and writes successful exports under `exports/`. Holds persist across runs. Each scan writes a JSONL trace under `traces/`.
 
+## Monitor and stop
+
+Start `npm run monitor` and open [the local monitor](http://127.0.0.1:4321). In another terminal, start `npm run agent` or `npm run agent:replay -- --realtime`. The monitor follows the newest trace and shows active calls, decisions, writes, and budget use. Replay shows the original recorded spend and uses no model keys. Older recordings use the intervals between recorded response timestamps.
+
+Select **Stop**, run `npm run stop`, or press Ctrl+C in the agent terminal to set `state/STOP` and cancel the run. To allow new runs, clear the latch with `npm run stop -- --clear`.
+
 ## Trap Pack
 
 ```sh

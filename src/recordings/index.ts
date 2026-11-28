@@ -14,7 +14,8 @@ const tokens = z.number().int().nonnegative();
 export const modelUsageSchema = z.object({ inputTokens: tokens, outputTokens: tokens, totalTokens: tokens.optional() });
 
 const http = z.object({ kind: z.literal("http"), method: z.enum(["GET", "POST"]), url: z.url(),
-  fetchedAt: z.iso.datetime(), promptHash: hash.optional() });
+  fetchedAt: z.iso.datetime(), promptHash: hash.optional(),
+  durationMs: z.number().int().nonnegative().optional(), gapMs: z.number().int().nonnegative().optional() });
 const httpEntry = z.discriminatedUnion("outcome", [
   http.extend({ outcome: z.literal("success"), status: z.number().int().min(200).max(299), bodyHash: hash }),
   http.extend({ outcome: z.literal("failure"), status: z.number().int().nullable(), reason: z.string().min(1), retry: z.boolean() }),
@@ -96,7 +97,25 @@ export async function readHttpBody(archive: RecordingArchive, bodyHash: string, 
 
 export class RunRecording {
   private cursor = 0;
-  constructor(readonly archive: RecordingArchive, readonly manifest: Manifest) {}
+  private previousFinish = performance.now();
+  private previousFetchedAt: number;
+  constructor(readonly archive: RecordingArchive, readonly manifest: Manifest) {
+    this.previousFetchedAt = Date.parse(manifest.startedAt);
+  }
+
+  liveTiming(started: number): { gapMs: number; durationMs: number } {
+    const finished = performance.now();
+    const gapMs = Math.max(0, Math.round(started - this.previousFinish));
+    this.previousFinish = finished;
+    return { gapMs, durationMs: Math.round(finished - started) };
+  }
+
+  replayTiming(entry: HttpEntry): { gapMs: number; durationMs: number } {
+    const fetchedAt = Date.parse(entry.fetchedAt);
+    const sinceLastResponse = Math.max(0, fetchedAt - this.previousFetchedAt);
+    this.previousFetchedAt = fetchedAt;
+    return { gapMs: entry.gapMs ?? 0, durationMs: entry.durationMs ?? sinceLastResponse };
+  }
 
   append(entry: HttpEntry | ModelEntry): void { this.manifest.entries.push(entry); }
 

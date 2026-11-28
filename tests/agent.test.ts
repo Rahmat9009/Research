@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { verifyChanges, type ChangeRecord } from "../src/agent/interpret.js";
 import { matchNotice, selectNotice } from "../src/agent/match.js";
 import { runAgent } from "../src/agent/run.js";
 import { stageRepair } from "../src/agent/stage.js";
+import { clearStop, requestStop, stopped } from "../src/agent/stop.js";
 import { frozenRunFiles } from "../src/fixtures/snapshot.js";
+import { startMonitor } from "../src/monitor/server.js";
 import { getText, withHttpTrace } from "../src/net/http.js";
 import { loadStore } from "../src/policy/store.js";
 import { diskArchive, loadManifest, RunRecording, type RecordingArchive } from "../src/recordings/index.js";
@@ -64,7 +67,7 @@ function parseTrace(trace: string) {
 }
 
 function comparableTrace(trace: ReturnType<typeof parseTrace>) {
-  return trace.flatMap(({ time, mode, event, ...fields }) => {
+  return trace.flatMap(({ time, mode, event, briefIds, ...fields }) => {
     if (event === "decision" || (event === "step" && ["fetch_notice", "interpret"].includes(fields.step))) return [{ event, ...fields }];
     if (event === "model_call" || event === "model_unresolved") return [{ event, promptHash: fields.promptHash, status: fields.status, reason: fields.reason }];
     return [];
@@ -86,6 +89,160 @@ function memoryArchive(files = new Map<string, string>()): RecordingArchive {
     async runs() { return [...files.keys()].filter(path => path.startsWith("runs/")).map(path => path.slice(5, -5)); },
   };
 }
+
+async function monitor(t: TestContext, root: string): Promise<string> {
+  const server = await startMonitor(root, 0);
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  assert.equal(address.address, "127.0.0.1");
+  assert.equal(address.family, "IPv4");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function assertStopped(root: string, path: string, calls: string[]): Promise<void> {
+  const events = parseTrace(await readFile(path, "utf8"));
+  const stop = events.findIndex(entry => entry.event === "stop_requested");
+  assert.ok(stop > 0);
+  for (const kind of calls) {
+    const start = events.slice(0, stop).filter(entry => entry.event === `${kind}_start`).at(-1);
+    assert.ok(start);
+    const finishes = events.filter(entry => entry.callId === start.callId && entry.event === `${kind}_finish`);
+    assert.equal(finishes.length, 1);
+    assert.equal(finishes[0].status, "cancelled");
+    assert.ok(events.indexOf(finishes[0]) > stop);
+    assert.ok(finishes[0].durationMs >= 0);
+  }
+  assert.ok(!events.slice(stop + 1).some(entry => ["write", "export_attempt", "export_result"].includes(entry.event)));
+  const end = events.at(-1);
+  assert.equal(end.event, "run_end");
+  assert.equal(end.status, stopped);
+  assert.ok(end.stopToLastCancelledMs >= 0);
+  await assert.rejects(readFile(join(root, "state", "store.json")), { code: "ENOENT" });
+  for (const directory of ["staging", "exports", join("workspace", "charts")]) {
+    await assert.rejects(readdir(join(root, directory)), { code: "ENOENT" });
+  }
+}
+
+test("the latch cancels an in-flight HTTP request, blocks a new run and can be cleared", { timeout: 10000 }, async t => {
+  const root = await fixture(t, "warming");
+  const archive = memoryArchive();
+  let dispatched!: (signal: AbortSignal) => void;
+  const started = new Promise<AbortSignal>(resolve => { dispatched = resolve; });
+  t.mock.method(globalThis, "fetch", (_request: URL, init: RequestInit) => new Promise((_resolve, reject) => {
+    const active = init.signal!;
+    active.addEventListener("abort", () => reject(active.reason), { once: true });
+    dispatched(active);
+  }));
+  const env = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "fixture-only",
+    MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "1" };
+  const run = runAgent({ root, mode: "live", signal, archive, env });
+  const active = await started;
+  const traces = join(root, "traces");
+  const [file] = await readdir(traces);
+  assert.equal(parseTrace(await readFile(join(traces, file), "utf8")).at(-1).event, "http_start");
+  requestStop(root);
+  const result = await run;
+  assert.equal(active.aborted, true);
+  assert.equal(result.error, stopped);
+  assert.deepEqual(await archive.runs(), []);
+  await assertStopped(root, result.tracePath, ["http"]);
+  await assert.rejects(runAgent({ root, mode: "replay", signal, env: replayEnv }), /npm run stop -- --clear/);
+  assert.deepEqual(await readdir(traces), [file]);
+  clearStop(root);
+  assert.equal((await runAgent({ root, mode: "replay", signal, env: replayEnv })).error, undefined);
+});
+
+test("the monitor Stop request cancels a timed replay model call and its HTTP request", { timeout: 10000 }, async t => {
+  const root = await fixture(t);
+  const base = await monitor(t, root);
+  const disk = diskArchive(recordingsDir);
+  const manifest = await loadManifest(disk, undefined, signal);
+  const archive: RecordingArchive = { ...disk, read: (path, readSignal) => path === `runs/${manifest.id}.json`
+    ? Promise.resolve(JSON.stringify({ ...manifest, entries: manifest.entries.map(entry => entry.kind === "http"
+      ? { ...entry, gapMs: 0, durationMs: entry.method === "POST" ? 5000 : 0 } : entry) }))
+    : disk.read(path, readSignal) };
+  const pending = runAgent({ root, mode: "replay", signal, archive, realtime: true, runId: manifest.id, env: replayEnv });
+  const stream = await fetch(base + "/events", { signal: AbortSignal.timeout(8000) });
+  const reader = stream.body!.getReader();
+  try {
+    let observed = "";
+    const decode = new TextDecoder();
+    while (!observed.includes('"method":"POST"')) {
+      const chunk = await reader.read();
+      assert.equal(chunk.done, false);
+      observed += decode.decode(chunk.value, { stream: true });
+    }
+    assert.match(observed, /"event":"model_start"/);
+    assert.equal((await fetch(base + "/stop", { method: "POST", headers: { Origin: base } })).status, 204);
+    const result = await pending;
+    assert.equal(result.error, stopped);
+    await assertStopped(root, result.tracePath, ["http", "model"]);
+  } finally {
+    await reader.cancel();
+  }
+});
+
+test("the loopback monitor sends trace data safely and renders hostile text as text", { timeout: 5000 }, async t => {
+  const root = await fixture(t);
+  const base = await monitor(t, root);
+  const attack = '<img src=x onerror="alert(1)"> & </script>';
+  const traces = join(root, "traces");
+  await mkdir(traces);
+  await writeFile(join(traces, "z-first.jsonl"), JSON.stringify({ event: "decision", briefId: "b", outcome: "review", reason: "First trace" }) + "\n");
+  assert.equal((await fetch(base + "/stop", { method: "POST", headers: { Origin: "https://example.invalid" } })).status, 403);
+  await assert.rejects(readFile(join(root, "state", "STOP")), { code: "ENOENT" });
+  const page = await fetch(base);
+  assert.match(page.headers.get("content-security-policy") ?? "", /script-src 'sha256-/);
+  const html = await page.text();
+  const stream = await fetch(base + "/events", { signal: AbortSignal.timeout(3000) });
+  const reader = stream.body!.getReader();
+  let received = "";
+  const readUntil = async (marker: string) => {
+    while (!received.includes(marker)) {
+      const chunk = await reader.read();
+      assert.equal(chunk.done, false);
+      received += new TextDecoder().decode(chunk.value);
+    }
+  };
+  try {
+    await readUntil("First trace");
+    const next = join(traces, "a-next.jsonl");
+    await writeFile(next, JSON.stringify({ event: "decision", briefId: "b", outcome: "review", reason: attack }));
+    await readUntil("a-next.jsonl");
+    await writeFile(next, "\n", { flag: "a" });
+    await readUntil("\\u003cimg");
+    assert.ok(!received.includes("<img"));
+    assert.ok(!received.includes("</script>"));
+  } finally {
+    await reader.cancel();
+  }
+  const data = received.split("\n").find(line => line.startsWith("data: ") && line.includes("\\u003cimg"))!.slice(6);
+  assert.equal(JSON.parse(data).reason, attack);
+  class Element {
+    textContent = "";
+    children: Element[] = [];
+    append(child: Element) { this.children.push(child); }
+    replaceChildren() { this.children = []; }
+    addEventListener() {}
+    set innerHTML(_value: string) { assert.fail("trace content was inserted as markup"); }
+  }
+  const elements = new Map<string, Element>();
+  const listeners = new Map<string, (message: { data: string }) => void>();
+  const document = { createElement: () => new Element(), getElementById(id: string) {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  } };
+  class Events {
+    addEventListener(event: string, listener: (message: { data: string }) => void) { listeners.set(event, listener); }
+  }
+  runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(html)![1], { document, EventSource: Events, setInterval() {} });
+  listeners.get("trace")!({ data });
+  assert.equal(elements.get("decisions")!.children[0].textContent, `b · review · ${attack}`);
+});
 
 test("the frozen run replays the decisions, interpretations, attempts and prompts from its live trace", async t => {
   const archive = diskArchive(recordingsDir);

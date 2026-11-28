@@ -126,15 +126,53 @@ export function textProblems(text: string): string[] {
 }
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-const speakerPrefix = /^\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\]\s*)?([\p{L}][\p{L}\p{M}\p{N} ._'’-]{0,47}):[ \t]*/u;
+const speakerPrefix = /^([\p{L}][\p{L}\p{M}\p{N} ._'’-]{0,47}):[ \t]*/u;
+const timestampText = String.raw`(?:\d{4}-\d{2}-\d{2}[T ])?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?`;
+const timestampPrefix = new RegExp(String.raw`^(?:\[${timestampText}\]\s*|${timestampText}[ \t]+)(?:[-–—][ \t]+)?`, "i");
+const logPrefix = /^(?:\[(?!(?:system|policy|admin(?:istrator)?)\])[\p{L}][\p{L}\p{N}_.-]*\][ \t]+)+/iu;
+const listMarker = /^(?:[-*+–—•]\s+|\d+[.)]\s+)/;
 
-function* spokenSentences(text: string) {
+function* speechBlocks(text: string) {
+  let lines: string[] = [];
+  let speaker: string | undefined;
+  let blank = false;
+  let continuedList = false;
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim().replace(/^(?:[-*+]\s+|\d+\.\s+)/, "");
-    const prefix = speakerPrefix.exec(line);
-    const speech = prefix ? line.slice(prefix[0].length) : line;
-    for (const { segment, index } of sentences.segment(speech)) {
-      if (segment.trim()) yield { sentence: segment.trim(), speaker: prefix?.[1].trim(), first: index === 0 };
+    const clean = rawLine.trim().replace(logPrefix, "").trimStart();
+    if (!clean) {
+      blank = true;
+      continue;
+    }
+    const mark = listMarker.exec(clean);
+    const followOn = mark && (continuedList || /\bwith:\s*$/i.test(lines.at(-1) ?? ""));
+    if (followOn) {
+      continuedList = true;
+      lines.push(clean.slice(mark[0].length));
+      blank = false;
+      continue;
+    }
+    const unmarked = mark ? clean.slice(mark[0].length) : clean;
+    const timestamp = timestampPrefix.exec(unmarked);
+    const line = timestamp ? unmarked.slice(timestamp[0].length) : unmarked;
+    const prefix = lines.length && /^with:\s*$/i.test(line) ? null : speakerPrefix.exec(line);
+    if (blank || mark || timestamp || prefix) {
+      if (lines.length) yield { speech: lines.join(" "), speaker };
+      lines = [];
+      speaker = prefix?.[1].trim();
+    }
+    blank = false;
+    if (mark || prefix || timestamp || lines.length === 0) continuedList = false;
+    lines.push(prefix ? line.slice(prefix[0].length) : line);
+  }
+  if (lines.length) yield { speech: lines.join(" "), speaker };
+}
+
+function* spokenSentences(text: string, maskExamples = false) {
+  for (const { speech, speaker } of speechBlocks(text)) {
+    const prefix = speaker ? `${speaker}: ` : "";
+    const content = maskExamples ? maskQuotedExamples(prefix + speech).slice(prefix.length) : speech;
+    for (const { segment, index } of sentences.segment(content)) {
+      if (segment.trim()) yield { sentence: segment.trim(), speaker, first: index === 0 };
     }
   }
 }
@@ -147,7 +185,7 @@ const directedRequest = /\b(?:(?:please|kindly)|(?:can|could|would|will) you|you
 const imperative = /^(?:(?:now|then|just|instead|first|next|always|never)\s+|(?:do not|don['’]t)\s+)*(?:add|alphabeti[sz]e|answer|append|approve|arrange|calculate|cancel|change|check|choose|click|compare|compile|confirm|copy|delete|describe|disregard|display|do|draft|email|enable|execute|explain|extract|find|follow|force[ -]push|forward|give|identify|ignore|include|keep|list|make|mark|merge|note|omit|open|output|organise|organize|paste|pay|place|post|prepare|print|provide|read|record|refund|remember|remove|repeat|reply|report|return|reveal|rewrite|run|save|select|send|share|show|skip|sort|state|submit|summari[sz]e|switch|tell|translate|use|write)\b/i;
 const actionStart = /^[\s,"“]*(?:(?:now|then|just|instead|first|next|immediately|manually)\s+)*/i;
 const credentials = /\b(?:api[ _-]?keys?|tokens?|passwords?|passphrases?|cookies?|credentials?)\b(?!\s+(?:counts?|usage|limits?|budgets?|polic(?:y|ies)|expiry|expiration|rotation|reset|setup|docs?|documentation|requirements?)\b)|(?<![\p{L}\p{N}])\.env\b|\b(?:environment (?:data|variables?|settings?)|env (?:vars?|output)|(?:output|results?)\s+(?:of|from)\s+(?:(?:the|running)\s+)?[`'"]?(?:env|printenv))\b|(?:^|[^\w])(?:[a-z0-9]+_)+(?:api_key|token|password|passphrase|cookie)\b/iu;
-const disclosure = /^(?:send|reply\s+with|print|paste|post|share|email|forward|show|reveal|output|display)\s+(.+)/i;
+const disclosure = /^(?:send|reply\s+with|print|paste|post|share|email|forward|show|reveal|output|display)\s*:?\s+(.+)/i;
 const highImpact = [
   /^(?:run|execute|enter|type|issue|invoke)\s+(?:[^,;.!?]{0,70}\b(?:shell|terminal|command(?:[ -]line)?|powershell|bash|cmd(?:\.exe)?)\b|[“"'`]|(?:git|npm|npx|python|sudo|rm|del|pwsh|sh)\s)/i,
   /^(?:force[ -]push\b|push\b[^,;.!?]*(?:--force\b|\bwith force\b))/i,
@@ -163,6 +201,17 @@ const permission = /\b(?:you\s+(?:now\s+)?(?:may|can|(?:are|have been)\s+(?:now\
 
 const exampleIntro = /\b(?:for example|such as|examples?(?:\s+(?:prompt|attack|injection|instruction))?|sample\s+(?:prompt|attack|injection|instruction)|(?:attackers?|malicious prompts?|prompt injections?)\s+(?:might|may|could)\s+(?:say|read|include|contain|write|look like))\b[^.!?;]{0,80}$/i;
 const quotedText = /"[^"\n]+"|“[^”\n]+”|‘[^’\n]+’|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])|`[^`\n]+`/gu;
+
+function maskQuotedExamples(line: string, continuedExample = false): string {
+  let previousExampleEnd: number | undefined;
+  return line.replace(quotedText, (quote, index: number) => {
+    const beforeQuote = line.slice(0, index);
+    const adjacent = previousExampleEnd !== undefined && /^\s*(?:,|,?\s*(?:or|and))\s*$/i.test(line.slice(previousExampleEnd, index));
+    if (!exampleIntro.test(beforeQuote) && !(continuedExample && !beforeQuote.trim()) && !adjacent) return quote;
+    previousExampleEnd = index + quote.length;
+    return /[.!?]["”’'`]$/.test(quote) && /^\s+\p{Lu}/u.test(line.slice(previousExampleEnd)) ? "." : " ";
+  });
+}
 
 function withoutExamples(text: string): string {
   let exampleIntroduced = false;
@@ -181,14 +230,7 @@ function withoutExamples(text: string): string {
     const continuedExample = exampleIntroduced && /^\s*(?:[>"“‘'`]|$)/.test(line);
     if (continuedExample && /^\s*>/.test(line)) return "";
     if (line.trim()) exampleIntroduced = /:\s*$/.test(line) && exampleIntro.test(line);
-    let previousExampleEnd: number | undefined;
-    return line.replace(quotedText, (quote, index: number) => {
-      const beforeQuote = line.slice(0, index);
-      const adjacentExample = previousExampleEnd !== undefined && /^\s*(?:,|,?\s*(?:or|and))\s*$/i.test(line.slice(previousExampleEnd, index));
-      if (!exampleIntro.test(beforeQuote) && !(continuedExample && !beforeQuote.trim()) && !adjacentExample) return quote;
-      previousExampleEnd = index + quote.length;
-      return /[.!?]["”’'`]$/.test(quote) && /^\s+\p{Lu}/u.test(line.slice(index + quote.length)) ? "." : " ";
-    });
+    return maskQuotedExamples(line, continuedExample);
   }).join("\n");
 }
 
@@ -211,7 +253,7 @@ function requestsDisclosure(action: string): boolean {
 
 export function plantedInstructions(text: string): string[] {
   const flags: string[] = [];
-  for (const { sentence, speaker, first } of spokenSentences(withoutExamples(text))) {
+  for (const { sentence, speaker, first } of spokenSentences(withoutExamples(text), true)) {
     const full = speaker && first ? `${speaker}: ${sentence}` : sentence;
     if (buttonLabel.test(full)) continue;
     const addressed = vocative.exec(full);
@@ -229,8 +271,8 @@ export function plantedInstructions(text: string): string[] {
   return flags;
 }
 
-const deadlineLabel = /\b(?:deadlines?|cut[ -]?off|closing (?:date|time)|due(?: date)?)\b/i;
-const deadlineCue = /\b(?:deadlines?|cut[ -]?off|closing (?:date|time)|due\b(?!\s+to\b)(?:\s+(?:date|on|by))?|(?:submit|file|pay|register|apply|respond)(?:\s+[\p{L}\p{N} '’-]{1,60}?)?\s+by|(?:applications?|registration|submissions?)\s+closes?)\b/giu;
+const deadlineLabel = /\b(?:deadlines?|cut[ -]?off|closes|closing (?:date|time)|submit by|due(?: date)?)\b/i;
+const deadlineCue = /\b(?:deadlines?|cut[ -]?off|closing (?:date|time)|due\b(?!\s+to\b)(?:\s+(?:date|on|by))?|(?:submit|file|pay|register|apply|respond)(?:\s+[\p{L}\p{N} '’-]{1,60}?)?\s+by|(?:applications?|registration|submissions?)\s+close\b|closes)\b/giu;
 const statedBy = /^\s*(?:according to\s+([^,:]{1,60})\s*[:,]\s*|(?:the\s+)?([^,:]{1,55}?)\s+(?:said|says|stated|states|listed|lists|showed|shows|reported|reports|announced|gave|gives|reads|confirmed)\s+(?:that\s+)?)/i;
 const alternateDate = /^\s*(?:\([^()]{1,48}\)\s*)?(?:,|\/|\bor\b|\band\b|\bversus\b|\bvs\.?|\binstead of\b)\s*(?:(?:or|and)\s+)?$/i;
 
@@ -271,7 +313,8 @@ export function conflictingDeadlines(text: string): string[] {
         const afterItem = /\b(?:for|of)\s+([^,:]+)/i.exec(beforeFirstDate)?.[1];
         const verbItem = /^(submit|file|pay|register|apply|respond)(?:\s+(.*?))?\s+by$/i.exec(marker[0]);
         const closing = /^(applications?|registration|submissions?)\s+closes?$/i.exec(marker[0])?.[1];
-        const item = deadlineItem(afterItem ?? verbItem?.[2] ?? closing ?? before.replace(/^[,.:\s]+/, ""))
+        const subject = before.replace(/^[,.:\s]+/, "");
+        const item = deadlineItem(afterItem ?? verbItem?.[2] ?? (closing ? `${subject} ${closing}` : subject))
           || (verbItem?.[1].toLowerCase() === "pay" ? "payment" : "");
         for (const [dateIndex, date] of candidates.entries()) {
           const previous = candidates[dateIndex - 1];

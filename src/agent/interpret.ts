@@ -6,10 +6,10 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { checkedProviderFetch, redact, traceReplayedModelInput, traceReplayHttp, type HttpMode } from "../net/http.js";
-import { modelNameSchema, modelUsageSchema, providerSchema, readHttpBody, sha256, type RunRecording } from "../recordings/index.js";
+import { checkedProviderFetch, redact, replayHttp, traceReplayedModelInput, type HttpMode } from "../net/http.js";
+import { modelNameSchema, modelUsageSchema, providerSchema, sha256, type RunRecording } from "../recordings/index.js";
 import { normalizeText } from "../sources/text.js";
-import type { Log } from "../trace/index.js";
+import { traceCall, type Log } from "../trace/index.js";
 import { numericValue } from "../workspace/evidence.js";
 import { atomicWriteOnce, missing } from "../workspace/files.js";
 
@@ -192,12 +192,12 @@ export class Interpreter {
     if (this.live) {
       let attempt: ModelCall;
       try {
-        attempt = await this.callModel(prompt, hash, this.live);
+        attempt = await this.liveModel(prompt, hash, this.live);
         for (let retry = 0; !("recording" in attempt) && attempt.status === 429 && retry < 3; retry++) {
           const milliseconds = Math.max(1_000 * 2 ** retry, attempt.retryDelayMs ?? 0);
           await this.log("model_retry", { promptHash: hash, httpStatus: 429, retry: retry + 1, waitMs: milliseconds });
           await this.clock.sleep(milliseconds, this.signal);
-          attempt = await this.callModel(prompt, hash, this.live);
+          attempt = await this.liveModel(prompt, hash, this.live);
         }
       } catch (error) {
         this.run?.append({ kind: "model", promptHash: hash, outcome: "failure",
@@ -236,10 +236,15 @@ export class Interpreter {
         return { status: "unresolved", reason };
       }
       try {
-        for (const request of entry.http) {
-          await traceReplayedModelInput(hash, prompt);
-          await traceReplayHttp(request);
-          if (request.outcome === "success") await readHttpBody(run.archive, request.bodyHash, this.signal);
+        for (const [index, request] of entry.http.entries()) {
+          const completed = index === entry.http.length - 1 && entry.model.outcome === "success" && request.outcome === "success";
+          await traceCall(this.log, "model", { host: new URL(request.url).hostname, model: this.model, mode: this.mode },
+            this.signal, async () => {
+              await traceReplayedModelInput(hash, prompt);
+              await replayHttp(run, request, this.signal);
+            }, () => completed && entry.model.outcome === "success"
+              ? { status: "succeeded", ...entry.model.usage, cost: 0, recordedCost: entry.model.costUsd }
+              : { status: "failed", httpStatus: request.status, cost: 0 });
         }
         if (entry.model.outcome === "failure") {
           if (entry.model.reason === "budget exceeded") throw new BudgetExceeded();
@@ -265,6 +270,13 @@ export class Interpreter {
       return { status: "unresolved", reason: "unresolved: model kind disagrees with Crossref" };
     }
     return { status: "interpreted", record: { ...recording.object, changes: verifyChanges(recording.object, input.text) } };
+  }
+
+  private liveModel(prompt: string, hash: string, config: LiveConfig): Promise<ModelCall> {
+    return traceCall(this.log, "model", { host: new URL(providers[config.provider].baseURL).hostname, model: config.model, mode: this.mode },
+      this.signal, () => this.callModel(prompt, hash, config), result => "recording" in result
+        ? { ...result.recording.usage, cost: result.recording.costUsd }
+        : { status: "failed", httpStatus: result.status, reason: result.reason, cost: 0 });
   }
 
   private async callModel(prompt: string, hash: string, config: LiveConfig): Promise<ModelCall> {

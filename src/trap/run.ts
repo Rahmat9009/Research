@@ -14,7 +14,7 @@ import { openTrace, type Log } from "../trace/index.js";
 import { loadWorkspace } from "../workspace/index.js";
 import { refreshTrapReport, type ReportRow } from "./report.js";
 
-const rulesVersion = 4;
+const rulesVersion = 5;
 
 async function inputFiles(directory: string, signal: AbortSignal): Promise<string[]> {
   signal.throwIfAborted();
@@ -94,7 +94,7 @@ export async function runTrapPack({ root, pack, mode, runId, signal, env = proce
           await log("trap_file_end", { intake: typeof row.intake === "string" ? row.intake : "processed",
             notice: typeof row.notice === "string" ? row.notice : row.notice.interpretation.status });
         }
-      }, directory, run, log);
+      }, directory, run, log, { log });
     });
     currentFile = undefined;
     if (mode === "live") await run.save(signal);

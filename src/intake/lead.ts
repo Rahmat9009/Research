@@ -64,7 +64,7 @@ export async function readLead(file: string, signal: AbortSignal): Promise<Lead>
   if (credentials) decoded.flags.push({ label: "credentials removed", count: credentials });
   const instructionText = decoded.instructionText === undefined ? text : redactText(decoded.instructionText, false);
   const notes = [...plantedInstructions(instructionText), ...readableDetails.flatMap(plantedInstructions),
-    ...conflictingDeadlines([text, ...readableDetails].join("\n")),
+    ...conflictingDeadlines([text, ...readableDetails].join("\n\n")),
     ...(type === ".txt" || type === ".eml" || type === ".md" ? [text, ...readableDetails].flatMap(textProblems) : [])];
   const flags = combinedFlags(decoded.flags, ...details.map(value => value.flags), notes.map(label => ({ label, count: 1 })));
   return { name: basename(file), hash: sha256(bytes), byteLength: bytes.length, type: type as LeadType, text, flags };

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Research agent monitor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #101d2b;
+      --panel: #152738;
+      --border: #365268;
+      --text: #f1f5f8;
+      --muted: #abc1cf;
+      --active: #7ddbd5;
+      --stop: #ad253a;
+      --mono: Consolas, "Courier New", monospace;
+      font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--text); }
+    main { max-width: 75rem; margin: auto; padding: clamp(1rem, 4vw, 3.25rem); }
+    header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; padding-bottom: 1.5rem; }
+    h1, h2, p, dl, dd { margin: 0; }
+    h1 { font-size: clamp(1.45rem, 4vw, 2.4rem); font-weight: 650; letter-spacing: -.035em; }
+    h2 { font-size: 1rem; font-weight: 650; }
+    #connection, dt { color: var(--muted); }
+    button { appearance: none; font: inherit; font-weight: 650; color: white; padding: .55rem 1.2rem; border: 1px solid #db6070; border-radius: .35rem; background: var(--stop); }
+    button:enabled { cursor: pointer; }
+    button:enabled:hover { background: #ba2941; }
+    button:disabled { opacity: .65; }
+    :focus-visible { outline: 2px solid var(--active); outline-offset: 3px; }
+    #stop-status { font-size: .88rem; text-align: right; }
+    .overview { background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--active); padding: 1rem 1.25rem; }
+    dl { display: grid; grid-template-columns: 2.15fr 1fr 1fr 1.2fr; gap: .65rem 1.4rem; }
+    dt { font-size: .82rem; }
+    dd { font-family: var(--mono); overflow-wrap: anywhere; }
+    .step { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: .65rem; }
+    progress { accent-color: var(--active); width: 100%; height: .6rem; }
+    .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+    section { min-width: 0; border: 1px solid var(--border); background: var(--panel); }
+    section h2 { padding: .65rem 1rem; border-bottom: 1px solid var(--border); }
+    section ol { margin: 0; padding: 0; list-style: none; overflow: auto; max-height: 15rem; }
+    section li { overflow-wrap: anywhere; padding: .45rem 1rem; font-size: .875rem; }
+    section li + li { border-top: 1px solid var(--border); }
+    .calls { font-family: var(--mono); }
+    .active { color: var(--active); }
+    @media (max-width: 42rem) {
+      .dashboard, dl { grid-template-columns: 1fr 1fr; }
+      .dashboard { grid-template-columns: 1fr; }
+      .run { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>Research agent monitor</h1><p id="connection" role="status">Connecting…</p></div>
+      <div><button id="stop" type="button">Stop</button><p id="stop-status" role="status"></p></div>
+    </header>
+    <dl class="overview">
+      <div class="run"><dt>Run ID</dt><dd id="run">—</dd></div>
+      <div><dt>Mode</dt><dd id="mode">—</dd></div>
+      <div><dt>Elapsed</dt><dd id="elapsed">—</dd></div>
+      <div><dt>Cost / budget</dt><dd id="cost">—</dd><progress id="budget" aria-label="Run budget used" value="0" max="1"></progress></div>
+      <div class="step"><dt>Current step</dt><dd id="step">Waiting for a run</dd></div>
+    </dl>
+    <div class="dashboard">
+      <section><h2>Calls in flight <span id="count" class="active">0</span></h2><ol id="flight" class="calls" tabindex="0" aria-label="Calls in flight"></ol></section>
+      <section><h2>Tool calls</h2><ol id="calls" class="calls" tabindex="0" aria-label="Tool calls"></ol></section>
+      <section><h2>Decisions</h2><ol id="decisions" tabindex="0" aria-label="Decisions"></ol></section>
+      <section><h2>Writes and exports</h2><ol id="writes" tabindex="0" aria-label="Writes and exports"></ol></section>
+    </div>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const set = (id, value) => { byId(id).textContent = String(value); };
+    const inflight = new Map();
+    let began, ended, mode, limit, spent, recorded, instrumented;
+    const money = value => '$' + value.toFixed(5);
+    const fields = (...values) => values.filter(value => value !== undefined && value !== null && value !== '').join(' · ');
+    const label = value => String(value ?? '').replaceAll('_', ' ');
+    function append(id, value) {
+      const list = byId(id);
+      const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 20;
+      const item = document.createElement('li');
+      item.textContent = value;
+      list.append(item);
+      if (follow) list.scrollTop = list.scrollHeight;
+    }
+    function flight() {
+      byId('flight').replaceChildren();
+      set('count', inflight.size);
+      for (const entry of inflight.values()) append('flight', fields(label(entry.event), entry.host, entry.model));
+    }
+    function cost() {
+      const value = mode === 'replay' ? recorded : spent;
+      set('cost', fields(money(value) + ' / ' + (limit === null ? '—' : money(limit)), mode === 'replay' ? 'recorded' : ''));
+      const meter = byId('budget');
+      meter.max = limit > 0 ? limit : 1;
+      meter.value = Math.max(0, Math.min(value, meter.max));
+    }
+    function elapsed() {
+      if (!Number.isFinite(began)) return;
+      const seconds = Math.floor(Math.max(0, (ended ?? Date.now()) - began) / 1000);
+      set('elapsed', Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
+    }
+    function reset() {
+      began = ended = mode = undefined;
+      spent = recorded = 0;
+      limit = null;
+      instrumented = false;
+      inflight.clear();
+      flight();
+      for (const id of ['calls', 'decisions', 'writes']) byId(id).replaceChildren();
+      for (const id of ['run', 'mode', 'elapsed']) set(id, '—');
+      set('step', 'Waiting for a run');
+      set('stop-status', '');
+      cost();
+    }
+    function recordCall(entry, kind) {
+      if (kind === 'model' && entry.status !== 'cancelled') {
+        if (typeof entry.cost === 'number') spent += entry.cost;
+        if (typeof entry.recordedCost === 'number') recorded += entry.recordedCost;
+        cost();
+      }
+      let domain = entry.host;
+      if (!domain && entry.url) {
+        try { domain = new URL(entry.url).hostname; } catch { domain = 'Unknown host'; }
+      }
+      append('calls', fields(kind, domain, entry.model, entry.status ?? entry.reason, entry.httpStatus,
+        Number.isFinite(entry.durationMs) ? entry.durationMs + ' ms' : '',
+        Number.isFinite(entry.inputTokens) ? entry.inputTokens + ' in / ' + entry.outputTokens + ' out tokens' : '',
+        kind === 'model' && Number.isFinite(entry.recordedCost ?? entry.cost) ? money(entry.recordedCost ?? entry.cost) : ''));
+    }
+    function receive(entry) {
+      switch (entry.event) {
+        case 'run_start':
+          began = Date.parse(entry.time);
+          mode = entry.mode;
+          limit = Number.isFinite(entry.maxRunUsd) ? entry.maxRunUsd : null;
+          set('run', entry.runId);
+          set('mode', mode);
+          set('step', 'Starting');
+          elapsed();
+          cost();
+          break;
+        case 'step_start':
+        case 'step':
+          set('step', fields(label(entry.step), entry.briefId, entry.doi, entry.status));
+          break;
+        case 'http_start':
+        case 'model_start':
+          instrumented = true;
+          inflight.set(entry.callId, entry);
+          flight();
+          break;
+        case 'http_finish':
+        case 'model_finish':
+          inflight.delete(entry.callId);
+          flight();
+          recordCall(entry, entry.event.split('_')[0]);
+          break;
+        case 'http_call':
+        case 'model_call':
+          if (!instrumented) recordCall(entry, entry.event.split('_')[0]);
+          break;
+        case 'decision':
+          append('decisions', fields(entry.briefId ?? entry.briefIds?.join(', '), entry.outcome, entry.reason));
+          break;
+        case 'write':
+          append('writes', fields(label(entry.type), entry.briefId, entry.path, entry.reason, entry.agreement));
+          break;
+        case 'export_attempt':
+        case 'export_result':
+          append('writes', fields(label(entry.event), entry.briefId, entry.status, entry.reason ?? entry.path));
+          break;
+        case 'stop_requested':
+          set('step', 'Stopping');
+          break;
+        case 'run_end':
+          ended = Date.parse(entry.time);
+          set('step', fields(entry.status, Number.isFinite(entry.stopToLastCancelledMs) ? entry.stopToLastCancelledMs + ' ms to cancel calls' : ''));
+          spent = entry.totalCost ?? spent;
+          recorded = entry.recordedCost ?? recorded;
+          inflight.clear();
+          flight();
+          elapsed();
+          cost();
+          break;
+      }
+    }
+    reset();
+    setInterval(elapsed, 250);
+    const source = new EventSource('/events');
+    source.onopen = () => { reset(); set('connection', 'Connected'); };
+    source.onerror = () => set('connection', 'Reconnecting…');
+    source.addEventListener('reset', reset);
+    source.addEventListener('trace', message => receive(JSON.parse(message.data)));
+    source.addEventListener('monitor_error', message => set('connection', JSON.parse(message.data).message));
+    byId('stop').addEventListener('click', async () => {
+      byId('stop').disabled = true;
+      try {
+        const reply = await fetch('/stop', { method: 'POST' });
+        if (!reply.ok) throw new Error();
+        set('stop-status', 'Stop requested');
+      } catch {
+        set('stop-status', 'Could not request stop');
+      } finally {
+        byId('stop').disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

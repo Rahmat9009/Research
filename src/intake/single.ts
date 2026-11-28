@@ -22,7 +22,7 @@ export async function runSingle(command: string, action: (lead: Lead, root: stri
       const run = new RunRecording(diskArchive(directory), { version: 1, id: trace.id, startedAt: trace.startedAt,
         traceFile: `${trace.id}.jsonl`, keenablePublic: !process.env.KEENABLE_API_KEY?.trim(), entries: [] });
       return withHttpTrace("live", event => trace.log("http_call", event), async () => {},
-        () => action(lead, root, workspace, signal, trace.log, run), directory, run);
+        () => action(lead, root, workspace, signal, trace.log, run), directory, run, undefined, { log: trace.log });
     });
     await trace.log("run_end", { status: "completed" });
     console.log(JSON.stringify(result, null, 2));

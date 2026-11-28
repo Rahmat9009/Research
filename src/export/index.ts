@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import MarkdownIt from "markdown-it";
+import { checkStop } from "../agent/stop.js";
 import { findHold, type Store } from "../policy/store.js";
 import type { Log } from "../trace/index.js";
 import { uses } from "../workspace/evidence.js";
@@ -12,7 +13,7 @@ export type ExportResult = { status: "exported"; path: string } | { status: "ref
 
 export async function exportBrief(root: string, brief: Brief, store: Store, chartPath: string | undefined,
   signal: AbortSignal, log: Log): Promise<ExportResult> {
-  signal.throwIfAborted();
+  checkStop(signal);
   await log("export_attempt", { briefId: brief.id });
   const hold = findHold(store, brief.id);
   let result: ExportResult;

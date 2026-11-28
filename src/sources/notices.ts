@@ -1,0 +1,174 @@
+import { projectName } from "../config.js";
+import { Cancelled, getText, type TextResponse } from "../net/http.js";
+import { getCrossrefWork, workTitle } from "./crossref.js";
+import { parseJson, reasonFor, record, requireSuccess } from "./response.js";
+import { articleText, matchableText, normalizeText, stripMarkup } from "./text.js";
+
+const europePmc = "https://www.ebi.ac.uk/europepmc/webservices/rest/";
+const keenableAvailability = new AbortController();
+const unverified = "unverified: page may not be the notice";
+
+type Source = "europepmc" | "keenable";
+type Attempt = { source: Source; outcome: string };
+type NoticeText = Pick<TextResponse, "url" | "fetchedAt" | "sha256"> & {
+  source: Source;
+  httpStatus: number;
+  label: "full text" | "abstract only" | "page text";
+  text: string;
+};
+export type NoticeTextResult =
+  | (NoticeText & { status: "text found"; verification: "verified" | typeof unverified; attempts: Attempt[] })
+  | { status: "no readable text"; attempts: Attempt[] }
+  | { status: "unresolved"; reason: string; attempts: Attempt[] };
+
+function readable(text: string): boolean {
+  return /[\p{L}\p{N}]/u.test(text);
+}
+
+function noticeText(
+  { url, status, fetchedAt, sha256 }: TextResponse,
+  source: Source,
+  label: NoticeText["label"],
+  text: string,
+): NoticeText {
+  return { source, url, httpStatus: status, fetchedAt, sha256, label, text };
+}
+
+async function fromEuropePmc(doi: string, attempts: Attempt[], signal?: AbortSignal): Promise<NoticeText | undefined> {
+  const search = new URL("search", europePmc);
+  search.searchParams.set("query", 'DOI:"' + doi.replace(/["\\]/g, "\\$&") + '"');
+  search.searchParams.set("format", "json");
+  search.searchParams.set("resultType", "core");
+  const response = await getText(search, { signal });
+  requireSuccess(response);
+  const results = record(parseJson(response).resultList)?.result;
+  if (!Array.isArray(results)) throw new Error("response is missing resultList.result");
+
+  let abstract: string | undefined;
+  let fullTextError: unknown;
+  const checkedPmcids = new Set<string>();
+  for (const value of results) {
+    const item = record(value);
+    if (!item || (typeof item.doi === "string" && item.doi.toLowerCase() !== doi)) continue;
+    if (!abstract && typeof item.abstractText === "string") {
+      const text = stripMarkup(item.abstractText);
+      if (readable(text)) abstract = text;
+    }
+
+    if (item.inEPMC !== "Y" || typeof item.pmcid !== "string" || !/^PMC\d+$/i.test(item.pmcid)) continue;
+    const pmcid = item.pmcid.toUpperCase();
+    if (checkedPmcids.has(pmcid)) continue;
+    checkedPmcids.add(pmcid);
+    try {
+      const fullText = await getText(new URL(pmcid + "/fullTextXML", europePmc), { signal });
+      requireSuccess(fullText);
+      const text = articleText(fullText.body);
+      if (readable(text)) return noticeText(fullText, "europepmc", "full text", text);
+      attempts.push({ source: "europepmc", outcome: "no readable full text" });
+    } catch (error) {
+      if (error instanceof Cancelled) throw error;
+      const reason = reasonFor(error);
+      attempts.push({ source: "europepmc", outcome: reason });
+      if (reason !== "HTTP 404" && reason !== "HTTP 410") fullTextError ??= error;
+    }
+  }
+
+  if (abstract) return noticeText(response, "europepmc", "abstract only", abstract);
+  if (fullTextError) throw fullTextError;
+}
+
+function landingPage(value: unknown): URL | undefined {
+  if (typeof value !== "string" || !URL.canParse(value)) return;
+  const url = new URL(value);
+  if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) return url;
+}
+
+async function fromKeenable(doi: string, signal?: AbortSignal): Promise<NoticeText | undefined> {
+  if (keenableAvailability.signal.aborted) throw new Error("Keenable disabled after HTTP 402");
+
+  const work = await getCrossrefWork(doi, signal);
+  const primary = record(record(work?.resource)?.primary);
+  const landing = landingPage(primary?.URL) ?? landingPage(work?.URL);
+  if (!landing) return;
+
+  const key = process.env.KEENABLE_API_KEY?.trim();
+  const endpoint = new URL("https://api.keenable.ai/v1/fetch" + (key ? "" : "/public"));
+  // Pass the publisher URL as data to Keenable.
+  endpoint.searchParams.set("url", landing.href);
+  const headers: Record<string, string> = key ? { "X-API-Key": key } : { "X-Keenable-Title": projectName };
+  const keenableSignal = signal ? AbortSignal.any([signal, keenableAvailability.signal]) : keenableAvailability.signal;
+  let page: TextResponse;
+  try {
+    page = await getText(endpoint, { headers, signal: keenableSignal });
+  } catch (error) {
+    if (error instanceof Cancelled && !signal?.aborted && keenableAvailability.signal.aborted) {
+      throw new Error("Keenable disabled after HTTP 402");
+    }
+    throw error;
+  }
+  if (page.status === 402) keenableAvailability.abort();
+  if (page.status === 404 || page.status === 410) {
+    // The remote page was unavailable, so the provider produced no text.
+    return;
+  }
+  requireSuccess(page);
+
+  const content = parseJson(page).content;
+  if (typeof content !== "string") return;
+  const text = normalizeText(content);
+  if (readable(text)) return noticeText(page, "keenable", "page text", text);
+}
+
+async function verifyText(text: string, originalDoi: string, signal?: AbortSignal): Promise<boolean> {
+  const normalized = matchableText(text);
+  const doi = matchableText(originalDoi);
+  if (doi) {
+    const escaped = doi.replace(/[.*+?^$\{\}()|[\]\\]/g, "\\$&");
+    if (new RegExp("(?<![\\p{L}\\p{N}])" + escaped + "(?![\\p{L}\\p{N}_/-]|\\.[\\p{L}\\p{N}])", "u").test(normalized)) {
+      return true;
+    }
+  }
+  try {
+    const title = workTitle(await getCrossrefWork(originalDoi, signal));
+    const normalizedTitle = title && matchableText(stripMarkup(title));
+    return !!normalizedTitle && normalized.includes(normalizedTitle);
+  } catch (error) {
+    if (error instanceof Cancelled) throw error;
+    return false;
+  }
+}
+
+export async function fetchNoticeText(
+  noticeDoi: string,
+  originalDoi: string,
+  signal?: AbortSignal,
+): Promise<NoticeTextResult> {
+  const doi = noticeDoi.trim().toLowerCase();
+  const attempts: Attempt[] = [];
+  const failures: string[] = [];
+
+  for (const source of ["europepmc", "keenable"] as const) {
+    let result: NoticeText | undefined;
+    const previousCount = attempts.length;
+    try {
+      result = source === "europepmc" ? await fromEuropePmc(doi, attempts, signal) : await fromKeenable(doi, signal);
+    } catch (error) {
+      if (error instanceof Cancelled) throw error;
+      const reason = reasonFor(error);
+      if (!attempts.slice(previousCount).some(({ outcome }) => outcome === reason)) attempts.push({ source, outcome: reason });
+      failures.push(reason);
+      continue;
+    }
+    if (result) {
+      attempts.push({ source, outcome: "text found" });
+      const verification = await verifyText(result.text, originalDoi, signal) ? "verified" : unverified;
+      return { ...result, status: "text found", verification, attempts };
+    }
+    attempts.push({ source, outcome: "no readable text" });
+  }
+  if (failures.length) {
+    const reason = failures.includes("not in recording") ? "not in recording" : failures.join(" / ");
+    return { status: "unresolved", reason, attempts };
+  }
+  return { status: "no readable text", attempts };
+}

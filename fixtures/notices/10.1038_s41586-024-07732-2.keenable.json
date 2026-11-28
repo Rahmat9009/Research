@@ -1,9 +1,0 @@
-{
-  "noticeDoi": "10.1038/s41586-024-07732-2",
-  "source": "keenable",
-  "url": "https://api.keenable.ai/v1/fetch/public?url=https%3A%2F%2Fwww.nature.com%2Farticles%2Fs41586-024-07732-2",
-  "status": 200,
-  "fetchedAt": "2026-11-28T05:37:48.596Z",
-  "label": "page text",
-  "text": "Correction to: __Nature__ 10.1038/s41586-024-07219-0 Published online 17 April 2024\n\nIn the version of the article initially published, values in every second row in Extended Data Table 2 and Supplementary Tables 2–4 were wrongly printed as a decimal, rather than a percentage point. These values have been updated online. Ref. 21 was missing an author and has also been updated. The authors apologise for any confusion caused. These corrections do not affect any of the results of the manuscript."
-}

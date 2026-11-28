@@ -7,8 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "spike:crossref": "tsx src/spikes/crossref.ts",
-    "spike:notices": "tsx src/spikes/notices.ts",
+    "sources:check": "tsx src/sources/check.ts",
+    "test": "node --import tsx --test tests/sources.test.ts",
     "typecheck": "tsc"
   },
   "devDependencies": {

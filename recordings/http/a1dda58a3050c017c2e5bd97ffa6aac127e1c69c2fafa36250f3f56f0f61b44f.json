@@ -1,0 +1,7 @@
+{
+  "url": "https://api.keenable.ai/v1/fetch/public?url=https%3A%2F%2Fwww.nature.com%2Farticles%2Fs41586-024-07732-2",
+  "status": 200,
+  "fetchedAt": "2026-11-28T06:26:17.744Z",
+  "body": "{\"url\":\"https://nature.com/articles/s41586-024-07732-2\",\"title\":\"Author Correction: The economic commitment of climate change\",\"content\":\"Correction to: __Nature__ 10.1038/s41586-024-07219-0 Published online 17 April 2024\\n\\nIn the version of the article initially published, values in every second row in Extended Data Table 2 and Supplementary Tables 2–4 were wrongly printed as a decimal, rather than a percentage point. These values have been updated online. Ref. 21 was missing an author and has also been updated. The authors apologise for any confusion caused. These corrections do not affect any of the results of the manuscript.\",\"description\":\"\",\"author\":\"Maximilian Kotz, Anders Levermann, Leonie Wenz\",\"published_at\":\"2024-06-24T00:00:00Z\",\"truncated\":false,\"total_chars\":497}",
+  "sha256": "461a25793447b7e73816b59f570b47ac716f9745ea82b231a3810eed168a1e9e"
+}

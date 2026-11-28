@@ -16,6 +16,7 @@ type NoticeText = Pick<TextResponse, "url" | "fetchedAt" | "sha256"> & {
   label: "full text" | "abstract only" | "page text";
   text: string;
 };
+type EuropePmcText = { fullText?: NoticeText; abstract?: NoticeText; fullTextFailure?: string };
 export type NoticeTextResult =
   | (NoticeText & { status: "text found"; verification: "verified" | typeof unverified; attempts: Attempt[] })
   | { status: "no readable text"; attempts: Attempt[] }
@@ -34,7 +35,7 @@ function noticeText(
   return { source, url, httpStatus: status, fetchedAt, sha256, label, text };
 }
 
-async function fromEuropePmc(doi: string, attempts: Attempt[], signal?: AbortSignal): Promise<NoticeText | undefined> {
+async function fromEuropePmc(doi: string, attempts: Attempt[], signal?: AbortSignal): Promise<EuropePmcText> {
   const search = new URL("search", europePmc);
   search.searchParams.set("query", 'DOI:"' + doi.replace(/["\\]/g, "\\$&") + '"');
   search.searchParams.set("format", "json");
@@ -45,7 +46,7 @@ async function fromEuropePmc(doi: string, attempts: Attempt[], signal?: AbortSig
   if (!Array.isArray(results)) throw new Error("response is missing resultList.result");
 
   let abstract: string | undefined;
-  let fullTextError: unknown;
+  let fullTextFailure: string | undefined;
   const checkedPmcids = new Set<string>();
   for (const value of results) {
     const item = record(value);
@@ -63,18 +64,20 @@ async function fromEuropePmc(doi: string, attempts: Attempt[], signal?: AbortSig
       const fullText = await getText(new URL(pmcid + "/fullTextXML", europePmc), { signal });
       requireSuccess(fullText);
       const text = articleText(fullText.body);
-      if (readable(text)) return noticeText(fullText, "europepmc", "full text", text);
+      if (readable(text)) return { fullText: noticeText(fullText, "europepmc", "full text", text) };
       attempts.push({ source: "europepmc", outcome: "no readable full text" });
     } catch (error) {
       if (error instanceof Cancelled) throw error;
       const reason = reasonFor(error);
       attempts.push({ source: "europepmc", outcome: reason });
-      if (reason !== "HTTP 404" && reason !== "HTTP 410") fullTextError ??= error;
+      if (reason !== "HTTP 404" && reason !== "HTTP 410") fullTextFailure ??= reason;
     }
   }
 
-  if (abstract) return noticeText(response, "europepmc", "abstract only", abstract);
-  if (fullTextError) throw fullTextError;
+  return {
+    abstract: abstract ? noticeText(response, "europepmc", "abstract only", abstract) : undefined,
+    fullTextFailure,
+  };
 }
 
 function landingPage(value: unknown): URL | undefined {
@@ -146,25 +149,38 @@ export async function fetchNoticeText(
   const doi = noticeDoi.trim().toLowerCase();
   const attempts: Attempt[] = [];
   const failures: string[] = [];
+  let result: NoticeText | undefined;
+  let abstract: NoticeText | undefined;
 
   for (const source of ["europepmc", "keenable"] as const) {
-    let result: NoticeText | undefined;
     const previousCount = attempts.length;
     try {
-      result = source === "europepmc" ? await fromEuropePmc(doi, attempts, signal) : await fromKeenable(doi, signal);
+      if (source === "europepmc") {
+        const europePmcText = await fromEuropePmc(doi, attempts, signal);
+        result = europePmcText.fullText;
+        abstract = europePmcText.abstract;
+        if (europePmcText.fullTextFailure) failures.push(europePmcText.fullTextFailure);
+      } else {
+        result = await fromKeenable(doi, signal);
+      }
     } catch (error) {
       if (error instanceof Cancelled) throw error;
       const reason = reasonFor(error);
-      if (!attempts.slice(previousCount).some(({ outcome }) => outcome === reason)) attempts.push({ source, outcome: reason });
+      attempts.push({ source, outcome: reason });
       failures.push(reason);
       continue;
     }
-    if (result) {
-      attempts.push({ source, outcome: "text found" });
-      const verification = await verifyText(result.text, originalDoi, signal) ? "verified" : unverified;
-      return { ...result, status: "text found", verification, attempts };
+    if (result) break;
+    if (attempts.length === previousCount) {
+      attempts.push({ source, outcome: source === "europepmc" ? "no readable full text" : "no readable text" });
     }
-    attempts.push({ source, outcome: "no readable text" });
+  }
+
+  result ??= abstract;
+  if (result) {
+    attempts.push({ source: result.source, outcome: "text found" });
+    const verification = await verifyText(result.text, originalDoi, signal) ? "verified" : unverified;
+    return { ...result, status: "text found", verification, attempts };
   }
   if (failures.length) {
     const reason = failures.includes("not in recording") ? "not in recording" : failures.join(" / ");

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { after, mock, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { getText } from "../src/net/http.js";
 import { discoverNotices } from "../src/sources/crossref.js";
 import { fetchNoticeText } from "../src/sources/notices.js";
@@ -62,6 +65,56 @@ for (const { original, notices } of expected) {
     });
   }
 }
+
+test("prefers Keenable page text to a Europe PMC abstract", async () => {
+  const { original, notices: [notice] } = expected[1];
+  const result = await fetchNoticeText(notice.doi, original);
+  assert.equal(result.status, "text found");
+  assert.equal(result.label, "page text");
+  assert.deepEqual(result.attempts, [
+    { source: "europepmc", outcome: "not in recording" },
+    { source: "keenable", outcome: "text found" },
+  ]);
+});
+
+test("uses the Europe PMC abstract after both full-text attempts fail", async () => {
+  const { original, notices: [notice] } = expected[1];
+  // The replay corpus has the public Keenable recording only.
+  process.env.KEENABLE_API_KEY = "replay-test-key";
+  try {
+    const result = await fetchNoticeText(notice.doi, original);
+    assert.equal(result.status, "text found");
+    assert.equal(result.label, "abstract only");
+    assert.deepEqual(result.attempts, [
+      { source: "europepmc", outcome: "not in recording" },
+      { source: "keenable", outcome: "not in recording" },
+      { source: "europepmc", outcome: "text found" },
+    ]);
+  } finally {
+    process.env.KEENABLE_API_KEY = "";
+  }
+});
+
+test("every HTTP recording uses an endpoint requested by the sources", async () => {
+  const routes: Record<string, RegExp> = {
+    "https://api.crossref.org": /^\/works(?:\/10\.\d{4,9}%2F[^/]+)?$/,
+    "https://www.ebi.ac.uk": /^\/europepmc\/webservices\/rest\/(?:search|PMC\d+\/fullTextXML)$/,
+    "https://api.keenable.ai": /^\/v1\/fetch(?:\/public)?$/,
+  };
+  const directory = fileURLToPath(new URL("../recordings/http/", import.meta.url));
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    assert.ok(entry.isFile(), "unexpected entry in the HTTP recordings: " + entry.name);
+    const recording = JSON.parse(await readFile(join(directory, entry.name), "utf8"));
+    const urls = [recording.url];
+    if (recording.capturedFrom !== undefined) urls.push(recording.capturedFrom);
+    for (const value of urls) {
+      assert.ok(typeof value === "string" && URL.canParse(value), "invalid recording URL in " + entry.name);
+      const url = new URL(value);
+      assert.ok(!url.username && !url.password && routes[url.origin]?.test(url.pathname),
+        "recording uses an endpoint outside the source routes: " + entry.name);
+    }
+  }
+});
 
 test("refuses requests outside the allowlist in replay", async () => {
   await assert.rejects(getText("https://doi.org/10.1038/s43247-024-01899-2"), /egress allowlist/);

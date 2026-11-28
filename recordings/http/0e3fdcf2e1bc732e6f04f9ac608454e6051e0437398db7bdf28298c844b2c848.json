@@ -1,7 +1,7 @@
 {
   "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1038%2Fs43247-024-01899-2%22&format=json&resultType=core",
   "status": 200,
-  "fetchedAt": "2026-11-28T06:25:12.510Z",
+  "fetchedAt": "2026-11-28T06:47:58.491Z",
   "body": "{\"version\":\"6.9\",\"hitCount\":0,\"request\":{\"queryString\":\"DOI:\\\"10.1038/s43247-024-01899-2\\\"\",\"resultType\":\"core\",\"cursorMark\":\"*\",\"pageSize\":25,\"sort\":\"\",\"synonym\":false},\"resultList\":{\"result\":[]}}",
   "sha256": "5e0880d08fc3f6f4816c8095dc7bef85d92a8d44227ad3e0169fc539089641fe"
 }

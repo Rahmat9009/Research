@@ -37,6 +37,9 @@ for (const { originalDoi, noticeDoi } of pairs.values()) {
   } else {
     printRow(noticeDoi, "none", 0, "n/a", "-");
   }
+  for (const { source, outcome } of result.attempts) {
+    printRow("  attempt: " + source + " -> " + outcome);
+  }
   if (result.status === "unresolved") {
     printRow(noticeDoi, "unresolved: " + result.reason);
     process.exitCode = 1;

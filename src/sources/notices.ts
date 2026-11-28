@@ -1,11 +1,10 @@
 import { projectName } from "../config.js";
-import { Cancelled, getText, type TextResponse } from "../net/http.js";
+import { Cancelled, disableKeenable, getText, keenableDisabled, keenablePublic, RequestFailure, type TextResponse } from "../net/http.js";
 import { getCrossrefWork, workTitle } from "./crossref.js";
 import { parseJson, reasonFor, record, requireSuccess } from "./response.js";
 import { articleText, matchableText, normalizeText, stripMarkup } from "./text.js";
 
 const europePmc = "https://www.ebi.ac.uk/europepmc/webservices/rest/";
-const keenableAvailability = new AbortController();
 const unverified = "unverified: page may not be the notice";
 
 type Source = "europepmc" | "keenable";
@@ -87,7 +86,7 @@ function landingPage(value: unknown): URL | undefined {
 }
 
 async function fromKeenable(doi: string, get: typeof getText, signal?: AbortSignal): Promise<NoticeText | undefined> {
-  if (keenableAvailability.signal.aborted) throw new Error("Keenable disabled after HTTP 402");
+  if (keenableDisabled()) throw new Error("Keenable disabled after HTTP 402");
 
   const work = await getCrossrefWork(doi, signal, get);
   const primary = record(record(work?.resource)?.primary);
@@ -95,21 +94,21 @@ async function fromKeenable(doi: string, get: typeof getText, signal?: AbortSign
   if (!landing) return;
 
   const key = process.env.KEENABLE_API_KEY?.trim();
-  const endpoint = new URL("https://api.keenable.ai/v1/fetch" + (key ? "" : "/public"));
+  const endpoint = new URL("https://api.keenable.ai/v1/fetch" + (keenablePublic() ? "/public" : ""));
   // Pass the publisher URL as data to Keenable.
   endpoint.searchParams.set("url", landing.href);
   const headers: Record<string, string> = key ? { "X-API-Key": key } : { "X-Keenable-Title": projectName };
-  const keenableSignal = signal ? AbortSignal.any([signal, keenableAvailability.signal]) : keenableAvailability.signal;
   let page: TextResponse;
   try {
-    page = await get(endpoint, { headers, signal: keenableSignal });
+    page = await get(endpoint, { headers, signal });
   } catch (error) {
-    if (error instanceof Cancelled && !signal?.aborted && keenableAvailability.signal.aborted) {
-      throw new Error("Keenable disabled after HTTP 402");
+    if (error instanceof RequestFailure && error.reason === `HTTP ${error.status}`) {
+      if (error.status === 402) disableKeenable();
+      if (error.status === 404 || error.status === 410) return;
     }
     throw error;
   }
-  if (page.status === 402) keenableAvailability.abort();
+  if (page.status === 402) disableKeenable();
   if (page.status === 404 || page.status === 410) {
     // The remote page was unavailable, so the provider produced no text.
     return;

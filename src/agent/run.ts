@@ -1,11 +1,13 @@
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { recordingsDirectory } from "../config.js";
 import { generateChart } from "../export/chart.js";
 import { exportBrief, type ExportResult } from "../export/index.js";
 import { withHttpTrace, type HttpMode } from "../net/http.js";
 import { applyReviews, makeReview } from "../policy/reviews.js";
 import { findHold, loadStore, saveStore, withStoreLock, type Review } from "../policy/store.js";
+import { diskArchive, loadManifest, RunRecording, type RecordingArchive } from "../recordings/index.js";
 import { discoverNotices, getCrossrefWork, workTitle } from "../sources/crossref.js";
 import { fetchNoticeText } from "../sources/notices.js";
 import { normalizeText } from "../sources/text.js";
@@ -110,20 +112,31 @@ async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: I
   }
 }
 
-export async function runAgent({ root, mode, signal, env = process.env }: {
-  root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv;
+export async function runAgent({ root, mode, signal, env = process.env, runId, archive }: {
+  root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv; runId?: string; archive?: RecordingArchive;
 }): Promise<ScanCounts & { summaries: BriefSummary[]; tracePath: string; totalCost: number; recordedCost: number;
-  modelUnavailable?: string; error?: string }> {
-  const { path: tracePath, log } = await openTrace(root, signal);
-  await log("run_start", { mode });
+  manifestId?: string; modelUnavailable?: string; error?: string }> {
+  const { path: tracePath, id, startedAt, log } = await openTrace(root, signal);
+  await log("run_start", { mode, runId: id });
   const summaries: BriefSummary[] = [];
   let interpreter: Interpreter | undefined;
+  let recording: RunRecording | undefined;
   const counts: ScanCounts = { doisScanned: 0, scansUnresolved: 0, noticesFound: 0, interpretationsUnresolved: 0 };
   let failure: string | undefined;
   try {
     const directory = recordingsDirectory(env, root);
-    const active = new Interpreter(join(directory, "model"), mode, signal, log, env);
+    const files = archive ?? diskArchive(directory);
+    const manifest = mode === "replay" ? await loadManifest(files, runId, signal) : {
+      version: 1 as const, id, startedAt, traceFile: `${id}.jsonl`, keenablePublic: !process.env.KEENABLE_API_KEY?.trim(), entries: [],
+    };
+    recording = new RunRecording(files, manifest);
+    if (mode === "replay") {
+      await log("replay_manifest", { runId: manifest.id, path: join(directory, "runs", `${manifest.id}.json`) });
+      if (recording.manifest.startupError) throw new Error(recording.manifest.startupError);
+    }
+    const active = new Interpreter(join(directory, "model"), mode, signal, log, env, undefined, recording);
     interpreter = active;
+    if (mode === "live") recording.manifest.model = active.selection;
     await withHttpTrace(mode, event => log("http_call", event),
       (url, sha256) => log("write", { type: "http_recording", url, sha256 }), async () => {
       const workspace = await loadWorkspace(root, signal);
@@ -181,7 +194,7 @@ export async function runAgent({ root, mode, signal, env = process.env }: {
           summaries.push({ briefId: brief.id, decision, reason, export: result });
         }
       });
-    }, directory);
+    }, directory, recording);
   } catch (error) {
     failure = error instanceof BudgetExceeded ? "budget exceeded" : signal.aborted ? "cancelled"
       : error instanceof Error ? error.message : "unresolved: unexpected run failure";
@@ -189,15 +202,26 @@ export async function runAgent({ root, mode, signal, env = process.env }: {
   const totalCost = interpreter?.totalCost ?? 0;
   const recordedCost = interpreter?.recordedCost ?? 0;
   const modelUnavailable = interpreter?.unavailableReason;
+  if (mode === "live" && recording && failure && counts.doisScanned === 0) recording.manifest.startupError = failure;
+  const manifestId = recording?.manifest.id;
+  if (mode === "live" && recording) {
+    try {
+      await recording.save(signal.aborted ? new AbortController().signal : signal);
+    } catch {
+      failure = "could not save run manifest";
+    }
+  }
   await log("run_end", { status: failure ?? (modelUnavailable ? "model unavailable" : "completed"),
-    totalCost, recordedCost, modelUnavailable, ...counts });
-  return { summaries, tracePath, totalCost, recordedCost, modelUnavailable, ...counts, ...(failure ? { error: failure } : {}) };
+    totalCost, recordedCost, modelUnavailable, manifestId, ...counts });
+  return { summaries, tracePath, manifestId, totalCost, recordedCost, modelUnavailable, ...counts, ...(failure ? { error: failure } : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const controller = new AbortController();
-  const mode = process.argv.includes("--replay") ? "replay" : "live";
-  const result = await runAgent({ root: process.cwd(), mode, signal: controller.signal });
+  const { values } = parseArgs({ options: { replay: { type: "boolean" }, run: { type: "string" } } });
+  const mode = values.replay ? "replay" : "live";
+  if (values.run && mode !== "replay") throw new Error("--run requires replay mode");
+  const result = await runAgent({ root: process.cwd(), mode, runId: values.run, signal: controller.signal });
   for (const summary of result.summaries) {
     const output = summary.export.status === "exported" ? summary.export.status : `${summary.export.status} (${summary.export.reason})`;
     console.log(`${summary.briefId} | ${summary.decision} | ${summary.reason} | ${output}`);
@@ -206,6 +230,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (result.modelUnavailable) console.error(result.modelUnavailable);
   console.log(`DOIs scanned: ${result.doisScanned}\nscans unresolved: ${result.scansUnresolved}\nnotices found: ${result.noticesFound}\ninterpretations unresolved: ${result.interpretationsUnresolved}`);
   console.log(`Trace: ${result.tracePath}`);
+  if (result.manifestId) console.log(`Manifest: ${result.manifestId}`);
   if (mode === "replay") console.log(`spent $0\nrecorded cost of the original run: $${result.recordedCost.toFixed(8)}`);
   else console.log(`spent $${result.totalCost.toFixed(8)}`);
   if (result.error || result.modelUnavailable || result.summaries.some(summary => summary.export.status === "failed")) process.exitCode = 1;

@@ -5,11 +5,12 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { checkedProviderFetch, redact, sha256, type HttpMode } from "../net/http.js";
+import { checkedProviderFetch, redact, traceReplayHttp, type HttpMode } from "../net/http.js";
+import { modelNameSchema, modelUsageSchema, providerSchema, readHttpBody, sha256, type RunRecording } from "../recordings/index.js";
 import { normalizeText } from "../sources/text.js";
 import type { Log } from "../trace/index.js";
 import { numericValue } from "../workspace/evidence.js";
-import { atomicWrite, missing } from "../workspace/files.js";
+import { atomicWriteOnce, missing } from "../workspace/files.js";
 
 const valueSchema = z.union([z.number(), z.string()]).nullable();
 const changeSchema = z.object({ location: z.string(), quantity: z.string(), scenario: z.string(), unit: z.string(),
@@ -72,23 +73,20 @@ const providers = {
   google: { baseURL: "https://generativelanguage.googleapis.com/v1beta", key: "GOOGLE_GENERATIVE_AI_API_KEY",
     usageFields: ["promptTokenCount", "candidatesTokenCount"] },
 } as const;
-const providerSchema = z.enum(["openai", "anthropic", "google"]);
-const modelSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/);
 const tokens = z.number().int().nonnegative();
-const usageSchema = z.object({ inputTokens: tokens, outputTokens: tokens, totalTokens: tokens.optional() });
-export const modelRecordingSchema = z.strictObject({ provider: providerSchema, model: modelSchema,
+export const modelRecordingSchema = z.strictObject({ provider: providerSchema, model: modelNameSchema,
   recordedAt: z.iso.datetime(), responseId: z.string().min(1).optional(), object: changeRecordSchema,
-  usage: usageSchema, costUsd: z.number().nonnegative() });
+  usage: modelUsageSchema, costUsd: z.number().nonnegative() });
 type Recording = z.infer<typeof modelRecordingSchema>;
 type LiveConfig = { provider: Recording["provider"]; model: string; apiKey: string; input: number; output: number; max: number };
 type ModelCall = { recording: Recording } | { reason: string; status?: number };
 type RecordingIO = {
   read(path: string, signal: AbortSignal): Promise<string>;
-  write(path: string, content: string, signal: AbortSignal): Promise<void>;
+  write(path: string, content: string, signal: AbortSignal): Promise<boolean | void>;
 };
 const diskRecordings: RecordingIO = {
   read: (path, signal) => readFile(path, { encoding: "utf8", signal }),
-  write: atomicWrite,
+  write: atomicWriteOnce,
 };
 
 export class BudgetExceeded extends Error {
@@ -111,14 +109,16 @@ export class Interpreter {
   private readonly maxOutputTokens = 2_048;
 
   constructor(private readonly directory: string, readonly mode: HttpMode, readonly signal: AbortSignal, readonly log: Log,
-    private readonly env: NodeJS.ProcessEnv = process.env, private readonly recordings: RecordingIO = diskRecordings) {
-    const provider = env.MODEL_PROVIDER?.trim();
-    const model = env.MODEL_NAME?.trim();
+    private readonly env: NodeJS.ProcessEnv = process.env, private readonly recordings: RecordingIO = diskRecordings,
+    private readonly run?: RunRecording) {
+    const useManifest = mode === "replay" && run;
+    const provider = useManifest ? run.manifest.model?.provider : env.MODEL_PROVIDER?.trim();
+    const model = useManifest ? run.manifest.model?.name : env.MODEL_NAME?.trim();
     const parsed = providerSchema.safeParse(provider);
     if ((provider || mode === "live") && !parsed.success) {
       throw new Error("configure MODEL_PROVIDER as openai, anthropic or google");
     }
-    if ((model || mode === "live") && !modelSchema.safeParse(model).success) throw new Error("configure a valid MODEL_NAME");
+    if ((model || mode === "live") && !modelNameSchema.safeParse(model).success) throw new Error("configure a valid MODEL_NAME");
     this.model = model;
     this.provider = parsed.data;
     if (mode === "live" && parsed.success && model) {
@@ -135,6 +135,9 @@ export class Interpreter {
   get totalCost(): number { return this.cost; }
   get recordedCost(): number { return this.originalCost; }
   get unavailableReason(): string | undefined { return this.unavailable; }
+  get selection(): { provider: Recording["provider"]; name: string } | undefined {
+    if (this.provider && this.model) return { provider: this.provider, name: this.model };
+  }
 
   private price({ inputTokens, outputTokens }: Recording["usage"], config: LiveConfig): number {
     return (inputTokens * config.input + outputTokens * config.output) / 1_000_000;
@@ -142,6 +145,23 @@ export class Interpreter {
 
   private checkBudget(estimate: number, config: LiveConfig): void {
     if (this.cost >= config.max || this.cost + estimate > config.max) throw new BudgetExceeded();
+  }
+
+  private async readModel(path: string, key: string): Promise<Recording> {
+    const json = this.run ? await this.run.archive.read(key, this.signal) : await this.recordings.read(path, this.signal);
+    const recording = modelRecordingSchema.parse(JSON.parse(json));
+    if (recording.model !== this.model || (this.provider && recording.provider !== this.provider)) throw new Error();
+    return recording;
+  }
+
+  private async failedModel(hash: string, reason: string, status?: number): Promise<Interpretation> {
+    if (status === 401 || status === 403 || status === 404) {
+      this.unavailable = `unresolved: model unavailable (HTTP ${status}, check MODEL_NAME and the API key)`;
+      reason = this.unavailable;
+    }
+    await this.log("model_call", { promptHash: hash, mode: this.mode, status: "failed", httpStatus: status,
+      inputTokens: null, outputTokens: null, cost: 0, reason });
+    return { status: "unresolved", reason };
   }
 
   async interpret(input: InterpretationInput): Promise<Interpretation> {
@@ -155,38 +175,72 @@ export class Interpreter {
     const prompt = modelPrompt(input);
     const hash = promptHash(this.model, prompt);
     const path = join(this.directory, `${hash}.json`);
+    const key = `model/${hash}.json`;
     let recording: Recording;
     if (this.live) {
-      const attempt = await this.callModel(prompt, this.live);
-      if (!("recording" in attempt)) {
-        if (attempt.status === 401 || attempt.status === 403 || attempt.status === 404) {
-          this.unavailable = `unresolved: model unavailable (HTTP ${attempt.status}, check MODEL_NAME and the API key)`;
-        }
-        const reason = this.unavailable ?? attempt.reason;
-        await this.log("model_call", { promptHash: hash, mode: this.mode, status: "failed", httpStatus: attempt.status,
-          inputTokens: null, outputTokens: null, cost: 0, reason });
-        return { status: "unresolved", reason };
-      }
-      recording = attempt.recording;
-      this.cost += recording.costUsd;
-      await this.log("model_call", { promptHash: hash, mode: this.mode, status: "succeeded", ...recording.usage,
-        cost: recording.costUsd });
-      await this.recordings.write(path, JSON.stringify(recording, null, 2) + "\n", this.signal);
-      await this.log("write", { type: "model_recording", path });
-      if (this.cost >= this.live.max) throw new BudgetExceeded();
-    } else {
+      let attempt: ModelCall;
       try {
-        recording = modelRecordingSchema.parse(JSON.parse(await this.recordings.read(path, this.signal)));
-        if (recording.model !== this.model || (this.provider && recording.provider !== this.provider)) throw new Error();
+        attempt = await this.callModel(prompt, hash, this.live);
       } catch (error) {
+        this.run?.append({ kind: "model", promptHash: hash, outcome: "failure",
+          reason: error instanceof BudgetExceeded ? "budget exceeded" : this.signal.aborted ? "cancelled" : "unresolved: model request failed" });
+        throw error;
+      }
+      if (!("recording" in attempt)) {
+        this.run?.append({ kind: "model", promptHash: hash, outcome: "failure", reason: attempt.reason, httpStatus: attempt.status });
+        return this.failedModel(hash, attempt.reason, attempt.status);
+      }
+      const { usage, costUsd } = attempt.recording;
+      this.cost += costUsd;
+      let written: boolean | void;
+      try {
+        const text = JSON.stringify(attempt.recording, null, 2) + "\n";
+        written = this.run ? await this.run.archive.writeOnce(key, text, this.signal) : await this.recordings.write(path, text, this.signal);
+        // The first successful response is canonical for this prompt across runs.
+        recording = written === false ? await this.readModel(path, key) : attempt.recording;
+      } catch {
         this.signal.throwIfAborted();
-        const reason = missing(error) ? "unresolved: not in recording" : "unresolved: invalid model recording";
+        const reason = "unresolved: model recording could not be saved or read";
+        this.run?.append({ kind: "model", promptHash: hash, outcome: "failure", reason });
+        return this.failedModel(hash, reason);
+      }
+      const stop = this.cost >= this.live.max ? "budget exceeded" : undefined;
+      this.run?.append({ kind: "model", promptHash: hash, outcome: "success", usage, costUsd, stop });
+      await this.log("model_call", { promptHash: hash, mode: this.mode, status: "succeeded", ...usage, cost: costUsd });
+      if (written !== false) await this.log("write", { type: "model_recording", path });
+      if (stop) throw new BudgetExceeded();
+    } else {
+      const run = this.run;
+      const entry = run?.nextModel(hash);
+      if (!run || !entry) {
+        const reason = "unresolved: not in recording";
         await this.log("model_unresolved", { promptHash: hash, mode: this.mode, reason });
         return { status: "unresolved", reason };
       }
-      this.originalCost += recording.costUsd;
-      await this.log("model_call", { promptHash: hash, mode: this.mode, ...recording.usage, cost: 0,
-        recordedCost: recording.costUsd });
+      try {
+        for (const request of entry.http) {
+          await traceReplayHttp(request);
+          if (request.outcome === "success") await readHttpBody(run.archive, request.bodyHash, this.signal);
+        }
+        if (entry.model.outcome === "failure") {
+          if (entry.model.reason === "budget exceeded") throw new BudgetExceeded();
+          if (entry.model.reason === "cancelled") throw new Error("cancelled");
+          return this.failedModel(hash, entry.model.reason, entry.model.httpStatus);
+        }
+        recording = await this.readModel(path, key);
+      } catch (error) {
+        this.signal.throwIfAborted();
+        if (error instanceof BudgetExceeded || (error instanceof Error && error.message === "cancelled")) throw error;
+        const reason = missing(error) || (error instanceof Error && error.message === "unresolved: not in recording")
+          ? "unresolved: not in recording" : "unresolved: invalid model recording";
+        await this.log("model_unresolved", { promptHash: hash, mode: this.mode, reason });
+        return { status: "unresolved", reason };
+      }
+      const used = entry.model;
+      this.originalCost += used.costUsd;
+      await this.log("model_call", { promptHash: hash, mode: this.mode, status: "succeeded", ...used.usage, cost: 0,
+        recordedCost: used.costUsd });
+      if (used.stop) throw new BudgetExceeded();
     }
     if (recording.object.kind !== input.noticeType && ["correction", "retraction", "expression_of_concern"].includes(input.noticeType)) {
       return { status: "unresolved", reason: "unresolved: model kind disagrees with Crossref" };
@@ -194,7 +248,7 @@ export class Interpreter {
     return { status: "interpreted", record: { ...recording.object, changes: verifyChanges(recording.object, input.text) } };
   }
 
-  private async callModel(prompt: string, config: LiveConfig): Promise<ModelCall> {
+  private async callModel(prompt: string, hash: string, config: LiveConfig): Promise<ModelCall> {
     const { provider, model: modelName, apiKey } = config;
     const { baseURL, usageFields } = providers[provider];
     // Reserve up to one input token per serialized UTF-8 byte, additional framing, and the full output cap.
@@ -204,6 +258,8 @@ export class Interpreter {
     let budgetError: BudgetExceeded | undefined;
     let httpStatus: number | undefined;
     let reserved = 0;
+    const secrets = new Set([apiKey, ...Object.values(providers).map(provider => this.env[provider.key]?.trim()),
+      this.env.KEENABLE_API_KEY?.trim(), this.env.CROSSREF_MAILTO?.trim()].filter((key): key is string => !!key));
     const customFetch = checkedProviderFetch(new URL(baseURL).origin, this.signal, body => {
       try {
         const next = reserved + reservation(body);
@@ -213,7 +269,7 @@ export class Interpreter {
         if (error instanceof BudgetExceeded) budgetError = error;
         throw error;
       }
-    }, status => { httpStatus = status; });
+    }, status => { httpStatus = status; }, hash, secrets);
     const settings = { baseURL, apiKey, fetch: customFetch };
     const model = provider === "openai" ? createOpenAI(settings).chat(modelName)
       : provider === "anthropic" ? createAnthropic(settings)(modelName)
@@ -222,15 +278,13 @@ export class Interpreter {
       const result = await generateText({ model, system, prompt, output: Output.object({ schema: changeRecordSchema }),
         maxOutputTokens: this.maxOutputTokens, maxRetries: 0, abortSignal: this.signal,
         providerOptions: provider === "anthropic" ? { anthropic: { structuredOutputMode: "outputFormat" } } : undefined });
-      const usage = usageSchema.safeParse(result.usage);
+      const usage = modelUsageSchema.safeParse(result.usage);
       // Some adapters default missing raw counts to zero. Require counts from the response itself.
       if (!usage.success || usageFields.some(field => !tokens.safeParse(result.usage.raw?.[field]).success)) {
         return { reason: "unresolved: provider token usage unavailable" };
       }
       const recording = modelRecordingSchema.parse({ provider, model: modelName, recordedAt: new Date().toISOString(),
         responseId: result.response.id || undefined, object: result.output, usage: usage.data, costUsd: this.price(usage.data, config) });
-      const secrets = new Set([apiKey, ...Object.values(providers).map(provider => this.env[provider.key]?.trim()),
-        this.env.KEENABLE_API_KEY?.trim(), this.env.CROSSREF_MAILTO?.trim()].filter((key): key is string => !!key));
       const serialized = JSON.stringify(recording);
       if (redact(serialized, secrets) !== serialized) {
         return { reason: "unresolved: model output contains a configured credential" };

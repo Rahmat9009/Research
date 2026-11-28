@@ -2,16 +2,18 @@
 
 ```sh
 npm install
+npm run agent
 npm run agent:replay
-npm run export -- b
 npm run fixtures:freeze
 npm test
 ```
 
-Replay reads from `recordings/` or the directory set by `RECORDINGS_DIR`. Set `MODEL_NAME` to the model used for the original run. Missing model responses are unresolved, so the usual holds apply. Replay prints actual spend of `$0` and the original cost saved in the recordings it used.
+Replay follows the latest live run in `recordings/runs/` or the archive selected by `RECORDINGS_DIR`. Use `npm run agent:replay -- --run <id>` to select an earlier run. The manifest identifies the model and the original source route, records request outcomes in order, and preserves timeouts and retries. The replay trace identifies the manifest it used. Replay prints actual spend of `$0` and the recorded original cost separately.
 
 For `npm run agent` in live mode, set `MODEL_PROVIDER` to `openai`, `anthropic`, or `google`, then set `MODEL_NAME` and the selected provider’s API key. Set `MODEL_PRICE_INPUT_PER_MTOK` and `MODEL_PRICE_OUTPUT_PER_MTOK` in USD per million tokens. `MAX_RUN_USD` defaults to `1`. The agent checks a worst-case estimate before each call and reports costs from token usage on successful responses. A 401, 403, or 404 disables model calls for the rest of the run while scans and holds continue.
 
-`npm run fixtures:freeze` snapshots `recordings/http` and `recordings/model` into `tests/fixtures/recordings` after validating model recordings. The test suite reads the frozen snapshot. The current snapshot contains HTTP recordings and has an empty model archive.
+HTTP bodies are stored once by their body hashes. The first successful response for a model prompt is kept at its prompt hash so earlier runs stay reproducible. Live cost reflects the actual usage for that run.
+
+`npm run fixtures:freeze` copies the latest live manifest, its trace, and its referenced HTTP and model recordings to `tests/fixtures/recordings`. Use `npm run fixtures:freeze -- --run <id>` to freeze a specific run. The parity test compares the frozen live trace with replay using the same workspace inputs. The cleaned archive needs a new live run before it can be frozen.
 
 The agent saves holds and review records together in `state/store.json`. It writes proposed repairs under `staging/<brief id>/`, generates workspace charts from chart-marked evidence, and writes successful exports under `exports/`. Holds persist across runs. Each scan writes a JSONL trace under `traces/`.

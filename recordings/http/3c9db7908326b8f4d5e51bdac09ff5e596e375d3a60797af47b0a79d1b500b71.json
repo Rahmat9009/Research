@@ -1,7 +1,0 @@
-{
-  "url": "https://api.crossref.org/works?filter=updates%3A10.21068%2Fc2021.v22n02a07&rows=100",
-  "status": 200,
-  "fetchedAt": "2026-11-28T12:44:34.432Z",
-  "body": "{\"status\":\"ok\",\"message-type\":\"work-list\",\"message-version\":\"1.0.0\",\"message\":{\"facets\":{},\"total-results\":0,\"items\":[],\"items-per-page\":100,\"query\":{\"start-index\":0,\"search-terms\":null}}}",
-  "sha256": "b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44"
-}

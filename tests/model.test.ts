@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BudgetExceeded, Interpreter, modelPrompt, modelRecordingSchema, promptHash } from "../src/agent/interpret.js";
+import { RunRecording, type Manifest, type RecordingArchive } from "../src/recordings/index.js";
 
 const credentials = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "test-only-placeholder",
   MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2", MAX_RUN_USD: "0.02" };
@@ -17,21 +18,26 @@ function response(content = JSON.stringify(object), usage: { prompt_tokens: numb
 
 test("records successful provider metadata and replays recorded cost without spending", async t => {
   const signal = new AbortController().signal;
-  const fetch = t.mock.method(globalThis, "fetch", async () => response());
-  let payload: string | undefined;
-  let recordedPath: string | undefined;
-  const io = {
-    read: async (path: string) => {
-      assert.equal(path, recordedPath);
-      assert.ok(payload);
-      return payload;
+  let providerResult = object;
+  const fetch = t.mock.method(globalThis, "fetch", async () => response(JSON.stringify(providerResult)));
+  const content = new Map<string, string>();
+  const archive: RecordingArchive = {
+    async read(path) { assert.ok(content.has(path)); return content.get(path)!; },
+    async writeOnce(path, text) {
+      if (content.has(path)) return false;
+      content.set(path, text);
+      return true;
     },
-    write: async (path: string, content: string) => { recordedPath = path; payload = content; },
+    async runs() { return []; },
   };
+  const manifest: Manifest = { version: 1, id: "provider-test", traceFile: "provider-test.jsonl", startedAt: "2026-01-01T00:00:00.000Z",
+    keenablePublic: true, model: { provider: "openai", name: credentials.MODEL_NAME }, entries: [] };
   const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
-  const live = new Interpreter("in-memory", "live", signal, log, credentials, io);
-  assert.equal((await live.interpret(input)).status, "interpreted");
-  assert.ok(recordedPath?.endsWith(`${promptHash(credentials.MODEL_NAME, modelPrompt(input))}.json`));
+  const live = new Interpreter("in-memory", "live", signal, log, credentials, undefined, new RunRecording(archive, manifest));
+  const interpreted = await live.interpret(input);
+  assert.equal(interpreted.status, "interpreted");
+  const recordingPath = `model/${promptHash(credentials.MODEL_NAME, modelPrompt(input))}.json`;
+  const payload = content.get(recordingPath);
   assert.ok(payload);
   const saved = modelRecordingSchema.parse(JSON.parse(payload));
   assert.equal(saved.provider, "openai");
@@ -49,8 +55,8 @@ test("records successful provider metadata and replays recorded cost without spe
   }
 
   const replay = new Interpreter("in-memory", "replay", signal, log,
-    { MODEL_PROVIDER: credentials.MODEL_PROVIDER, MODEL_NAME: credentials.MODEL_NAME, MAX_RUN_USD: "0" },
-    { ...io, write: async () => assert.fail("replay wrote a model recording") });
+    { MODEL_PROVIDER: "google", MODEL_NAME: "ambient-model", MAX_RUN_USD: "0" }, undefined,
+    new RunRecording({ ...archive, writeOnce: async () => assert.fail("replay wrote a model recording") }, structuredClone(manifest)));
   assert.equal((await replay.interpret(input)).status, "interpreted");
   assert.equal(replay.totalCost, 0);
   assert.equal(replay.recordedCost, saved.costUsd);
@@ -60,6 +66,14 @@ test("records successful provider metadata and replays recorded cost without spe
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(live.totalCost, saved.costUsd);
   assert.equal(log.mock.calls.filter(({ arguments: [event] }) => event === "write").length, 1);
+
+  providerResult = { ...object, resultsAffected: "yes" };
+  const second = new Interpreter("in-memory", "live", signal, log, credentials, undefined,
+    new RunRecording(archive, { ...manifest, id: "second-model-test", traceFile: "second-model-test.jsonl", entries: [] }));
+  assert.deepEqual(await second.interpret(input), interpreted);
+  assert.equal(content.get(recordingPath), payload);
+  assert.equal(second.totalCost, saved.costUsd);
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 const otherProviders = [

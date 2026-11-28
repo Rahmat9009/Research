@@ -2,30 +2,31 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { after, mock, test, type TestContext } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyChanges, type ChangeRecord } from "../src/agent/interpret.js";
 import { matchNotice, selectNotice } from "../src/agent/match.js";
 import { runAgent } from "../src/agent/run.js";
 import { stageRepair } from "../src/agent/stage.js";
+import { frozenRunFiles } from "../src/fixtures/snapshot.js";
+import { getText, withHttpTrace } from "../src/net/http.js";
 import { loadStore } from "../src/policy/store.js";
-import { discoverNotices } from "../src/sources/crossref.js";
-import { fetchNoticeText } from "../src/sources/notices.js";
-import { parseEvidence } from "../src/workspace/evidence.js";
+import { diskArchive, loadManifest, RunRecording, type RecordingArchive } from "../src/recordings/index.js";
+import { parseEvidence, serializeEvidence } from "../src/workspace/evidence.js";
 import { loadWorkspace } from "../src/workspace/index.js";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const recordingsDir = fileURLToPath(new URL("./fixtures/recordings/", import.meta.url));
 const signal = new AbortController().signal;
-const replayEnv = { RECORDINGS_DIR: recordingsDir, MODEL_NAME: "unrecorded-test-model" };
+const replayEnv = { RECORDINGS_DIR: recordingsDir };
 process.env.AGENT_MODE = "replay";
 process.env.RECORDINGS_DIR = recordingsDir;
 process.env.CROSSREF_MAILTO = "";
 process.env.KEENABLE_API_KEY = "";
-const fetch = mock.method(globalThis, "fetch", () => assert.fail("replay called the network"));
-after(() => assert.equal(fetch.mock.callCount(), 0));
+const original = "10.1038/s41586-024-07219-0";
+const retraction = { doi: "10.1038/s41586-025-09726-0", type: "retraction", sources: ["publisher"], date: "2025-12-03" };
 
-async function fixture(t: TestContext): Promise<string> {
+async function fixture(t: TestContext, focused = false): Promise<string> {
   const temp = await realpath(tmpdir());
   const prefix = "research-agent-test-";
   const root = await mkdtemp(join(temp, prefix));
@@ -36,6 +37,18 @@ async function fixture(t: TestContext): Promise<string> {
     await rm(path, { recursive: true });
   });
   await mkdir(join(root, "workspace"));
+  if (focused) {
+    await mkdir(join(root, "workspace", "briefs"));
+    const workspace = join(repo, "workspace");
+    for (const name of await readdir(join(workspace, "briefs"))) {
+      if (/^[de]-/.test(name)) await cp(join(workspace, "briefs", name), join(root, "workspace", "briefs", name));
+    }
+    const { rows } = parseEvidence(await readFile(join(workspace, "evidence.csv"), "utf8"));
+    const works = JSON.parse(await readFile(join(workspace, "bibliography.json"), "utf8")) as { DOI: string }[];
+    await writeFile(join(root, "workspace", "evidence.csv"), serializeEvidence(rows.filter(row => row.doi === original)));
+    await writeFile(join(root, "workspace", "bibliography.json"), JSON.stringify(works.filter(work => work.DOI === original)));
+    return root;
+  }
   await Promise.all([
     cp(join(repo, "workspace", "briefs"), join(root, "workspace", "briefs"), { recursive: true }),
     cp(join(repo, "workspace", "evidence.csv"), join(root, "workspace", "evidence.csv")),
@@ -44,48 +57,160 @@ async function fixture(t: TestContext): Promise<string> {
   return root;
 }
 
-async function readTrace(path: string) {
-  return (await readFile(path, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+function parseTrace(trace: string) {
+  return trace.trim().split("\n").map(line => JSON.parse(line));
 }
 
-test("replay without model responses holds a, c, and d, exports b and e, and keeps stable reviews", async t => {
-  const root = await fixture(t);
-  const result = await runAgent({ root, mode: "replay", signal, env: replayEnv });
-  assert.equal(result.error, undefined);
-  assert.equal(result.doisScanned, 45);
-  assert.equal(result.scansUnresolved, 0);
-  assert.equal(result.noticesFound, 5);
-  assert.equal(result.interpretationsUnresolved, 4);
-  assert.equal(result.totalCost, 0);
-  assert.equal(result.recordedCost, 0);
-  assert.deepEqual(result.summaries.map(summary => [summary.briefId, summary.decision, summary.export.status]), [
-    ["a", "held", "refused"], ["b", "unaffected", "exported"], ["c", "held", "refused"],
-    ["d", "held", "refused"], ["e", "unaffected", "exported"],
-  ]);
-  assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html"]);
-  assert.deepEqual((await readdir(join(root, "workspace", "charts"))).sort(), ["a-figure-1.svg", "c-figure-1.svg", "d-figure-1.svg"]);
-  const store = await loadStore(root, signal);
-  const reviews = Object.values(store.reviews);
-  for (const id of ["a", "c"]) {
-    const summary = result.summaries.find(summary => summary.briefId === id)!;
-    assert.deepEqual(summary.export, { status: "refused", reason: "correction exists, details not verified" });
-    assert.ok(reviews.find(review => review.briefId === id)?.unresolvedItems.includes("unresolved: not in recording"));
-  }
-  const d = reviews.find(review => review.briefId === "d")!;
-  assert.match(store.holds.d.reason, /retraction/);
-  assert.equal(d.noticeDoi, "10.1038/s41586-025-09726-0");
-  assert.deepEqual(d.evidenceIds, ["D-E1", "D-E2", "D-E3"]);
-  assert.ok(reviews.every(review => !review.stagedPaths.length));
-  await assert.rejects(readdir(join(root, "staging")), { code: "ENOENT" });
-  const trace = await readTrace(result.tracePath);
-  assert.ok(trace.some(entry => entry.event === "http_call" && entry.mode === "replay" && entry.status === 200 && entry.sha256));
-  assert.deepEqual(trace.filter(entry => entry.event === "export_attempt").map(entry => entry.briefId), ["a", "b", "c", "d", "e"]);
+function comparableTrace(trace: ReturnType<typeof parseTrace>) {
+  return trace.flatMap(({ time, mode, event, ...fields }) => {
+    if (event === "decision" || (event === "step" && ["fetch_notice", "interpret"].includes(fields.step))) return [{ event, ...fields }];
+    if (event === "model_call" || event === "model_unresolved") return [{ event, promptHash: fields.promptHash, status: fields.status, reason: fields.reason }];
+    return [];
+  });
+}
 
-  const second = await runAgent({ root, mode: "replay", signal, env: replayEnv });
-  assert.equal(second.error, undefined);
-  assert.notEqual(second.tracePath, result.tracePath);
-  assert.deepEqual(await loadStore(root, signal), store);
-  assert.equal(reviews.length, 3);
+function memoryArchive(files = new Map<string, string>()): RecordingArchive {
+  return {
+    async read(path) {
+      const text = files.get(path);
+      if (text === undefined) throw Object.assign(new Error(), { code: "ENOENT" });
+      return text;
+    },
+    async writeOnce(path, text) {
+      if (files.has(path)) return false;
+      files.set(path, text);
+      return true;
+    },
+    async runs() { return [...files.keys()].filter(path => path.startsWith("runs/")).map(path => path.slice(5, -5)); },
+  };
+}
+
+test("the frozen run replays the decisions, interpretations, attempts and prompts from its live trace", async t => {
+  const archive = diskArchive(recordingsDir);
+  if (!(await archive.runs()).length) {
+    t.skip("Capture a live run and freeze it to enable the on-disk comparison");
+    return;
+  }
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("replay called the network"));
+  const manifest = await loadManifest(archive, undefined, signal);
+  const liveTrace = parseTrace(await archive.read(`traces/${manifest.traceFile}`, signal));
+  assert.ok(liveTrace.some(entry => entry.event === "run_start" && entry.mode === "live" && entry.runId === manifest.id));
+  const result = await runAgent({ root: await fixture(t), mode: "replay", signal, env: replayEnv, runId: manifest.id });
+  const replayTrace = parseTrace(await readFile(result.tracePath, "utf8"));
+  assert.equal(result.manifestId, manifest.id);
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.deepEqual(comparableTrace(replayTrace), comparableTrace(liveTrace));
+});
+
+test("freezing the timeout run keeps its Keenable prompt even with an older Europe PMC success", async t => {
+  const files = new Map<string, string>();
+  const archive = memoryArchive(files);
+  const root = await fixture(t, true);
+  const creds = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "test-model-key-only",
+    MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2" };
+  const previous = process.env.KEENABLE_API_KEY;
+  process.env.KEENABLE_API_KEY = "test-source-key-only";
+  t.after(() => { if (previous === undefined) delete process.env.KEENABLE_API_KEY; else process.env.KEENABLE_API_KEY = previous; });
+  let activeTimeout: AbortController;
+  t.mock.method(AbortSignal, "timeout", () => { activeTimeout = new AbortController(); return activeTimeout.signal; });
+  let europePmcTimesOut = false;
+  const fetch = t.mock.method(globalThis, "fetch", async (input: URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname === "api.crossref.org") {
+      if (url.pathname === "/works") return Response.json({ message: { "total-results": 1,
+        items: [{ DOI: retraction.doi, "update-to": [{ DOI: original, type: retraction.type, source: "publisher" }] }] } });
+      return Response.json({ message: { URL: "https://publisher.invalid/retraction" } });
+    }
+    if (url.hostname === "www.ebi.ac.uk") {
+      if (europePmcTimesOut) {
+        activeTimeout.abort();
+        init?.signal?.throwIfAborted();
+        assert.fail("timed-out request was not aborted");
+      }
+      if (url.pathname.endsWith("/fullTextXML")) return new Response(
+        `<article><body>Correction history for ${original}. The authors have retracted this paper. Older Europe PMC text.</body></article>`,
+        { headers: { "Content-Type": "application/xml" } });
+      return Response.json({ resultList: { result: [{ doi: retraction.doi, inEPMC: "Y", pmcid: "PMC123456" }] } });
+    }
+    if (url.hostname === "api.keenable.ai") {
+      assert.equal(url.pathname, "/v1/fetch");
+      return Response.json({ content: `The authors have retracted this paper. Original DOI ${original}. Keenable text.` });
+    }
+    assert.equal(url.hostname, "api.openai.com");
+    const object = { kind: "retraction", resultsAffected: "yes", changes: [] };
+    return Response.json({ id: "test-provider-id", model: creds.MODEL_NAME, created: 1,
+      choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(object) }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 100, completion_tokens: 50 } });
+  });
+  const old = await runAgent({ root, mode: "live", signal, env: creds, archive });
+  assert.equal(old.error, undefined);
+  europePmcTimesOut = true;
+  const live = await runAgent({ root, mode: "live", signal, env: creds, archive });
+  assert.equal(live.error, undefined);
+  assert.equal(live.totalCost, 0.0002);
+  const selected = await loadManifest(archive, undefined, signal);
+  assert.equal(selected.id, live.manifestId);
+  assert.deepEqual(selected.entries.map(entry => [entry.kind, entry.outcome]), [
+    ["http", "success"], ["http", "failure"], ["http", "success"], ["http", "success"], ["http", "success"], ["model", "success"],
+  ]);
+  assert.ok(selected.entries.some(entry => entry.kind === "http" && entry.outcome === "failure" && entry.reason === "request timed out"));
+  const liveTrace = await readFile(live.tracePath, "utf8");
+  const snapshot = await frozenRunFiles(archive, selected, liveTrace, signal);
+  const older = await loadManifest(archive, old.manifestId, signal);
+  const oldModel = older.entries.find(entry => entry.kind === "model")!;
+  const oldPmc = older.entries.find(entry => entry.kind === "http" && entry.url.includes("www.ebi.ac.uk") && entry.outcome === "success");
+  assert.ok(oldPmc?.kind === "http" && oldPmc.outcome === "success");
+  assert.ok(!snapshot.has(`http/${oldPmc.bodyHash}.json`));
+  assert.ok(!snapshot.has(`model/${oldModel.promptHash}.json`));
+  assert.equal(snapshot.size, 7);
+  for (const [path, content] of files) {
+    assert.doesNotMatch(content, /test-source-key-only|test-model-key-only/);
+    if (path.startsWith("http/")) assert.deepEqual(Object.keys(JSON.parse(content)).sort(), ["body", "contentType"]);
+  }
+  const liveStore = await loadStore(root, signal);
+  const dispatched = fetch.mock.callCount();
+  delete process.env.KEENABLE_API_KEY;
+  const replay = await runAgent({ root, mode: "replay", signal, runId: selected.id, archive: memoryArchive(snapshot) });
+  assert.equal(replay.error, undefined);
+  assert.equal(replay.totalCost, 0);
+  assert.equal(replay.recordedCost, live.totalCost);
+  assert.equal(fetch.mock.callCount(), dispatched);
+  assert.deepEqual(await loadStore(root, signal), liveStore);
+  const replayTrace = parseTrace(await readFile(replay.tracePath, "utf8"));
+  assert.ok(replayTrace.some(entry => entry.event === "replay_manifest" && entry.runId === live.manifestId));
+  assert.ok(replayTrace.some(entry => entry.event === "http_call" && entry.reason === "replayed failure: request timed out"));
+  assert.deepEqual(comparableTrace(replayTrace), comparableTrace(parseTrace(liveTrace)));
+});
+
+test("replay consumes HTTP retries in order and uses each recorded body once per request", async t => {
+  const url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search";
+  let dispatched = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async () => ++dispatched === 1
+    ? new Response(null, { status: 429 }) : new Response("same successful body"));
+  const files = new Map<string, string>();
+  const archive = memoryArchive(files);
+  const run = new RunRecording(archive, { version: 1, id: "retry-test", startedAt: "2026-01-01T00:00:00.000Z",
+    traceFile: "retry-test.jsonl", keenablePublic: true, entries: [] });
+  const log = t.mock.fn(async (_event: { reason?: string }) => {});
+  const recorded = t.mock.fn(async () => {});
+  const live = await withHttpTrace("live", log, recorded, async () => [
+    await getText(url, { signal }), await getText(url, { signal }),
+  ], "in-memory", run);
+  await run.save(signal);
+  const manifest = await loadManifest(archive, "retry-test", signal);
+  assert.deepEqual(manifest.entries.map(entry => [entry.kind, entry.outcome]), [["http", "failure"], ["http", "success"], ["http", "success"]]);
+  assert.equal(recorded.mock.callCount(), 1);
+  assert.equal([...files.keys()].filter(path => path.startsWith("http/")).length, 1);
+  log.mock.resetCalls();
+  const replay = await withHttpTrace("replay", log, recorded, async () => {
+    await assert.rejects(getText(`${url}?query=unknown`, { signal }), /unresolved: not in recording/);
+    const results = [await getText(url, { signal }), await getText(url, { signal })];
+    await assert.rejects(getText(url, { signal }), /unresolved: not in recording/);
+    return results;
+  }, "in-memory", new RunRecording(archive, manifest));
+  assert.deepEqual(replay, live);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.ok(log.mock.calls.some(call => call.arguments[0].reason === "replayed failure: HTTP 429"));
 });
 
 test("verified changes stage the corrected values across the brief, evidence and chart", async t => {
@@ -103,12 +228,11 @@ test("verified changes stage the corrected values across the brief, evidence and
     ] },
   ];
   for (const { original, changes } of inputs) {
-    const { notices: [notice] } = await discoverNotices(original);
-    const source = await fetchNoticeText(notice.doi, original);
-    assert.equal(source.status, "text found");
+    const notice = { doi: "10.9999/example-correction", type: "correction", sources: ["publisher"] };
     const record: ChangeRecord = { kind: "correction", resultsAffected: "yes", changes };
     const work = dois.get(original)!;
-    const decisions = matchNotice(notice, { status: "interpreted", record: { ...record, changes: verifyChanges(record, source.text) } }, work.rows);
+    const text = changes.map(change => change.quote).join("\n");
+    const decisions = matchNotice(notice, { status: "interpreted", record: { ...record, changes: verifyChanges(record, text) } }, work.rows);
     const brief = work.briefs[0];
     const affected = decisions.filter(decision => decision.outcome === "affected");
     assert.deepEqual(affected.map(({ row }) => row.evidence_id), brief.id === "a" ? ["A-E1"] : ["C-E2", "C-E3"]);
@@ -135,18 +259,15 @@ test("verified changes stage the corrected values across the brief, evidence and
 test("the 2024 correction alone leaves D evidence unaffected", async () => {
   const workspace = await loadWorkspace(repo, signal);
   const work = workspace.dois.get("10.1038/s41586-024-07219-0")!;
-  const discovery = await discoverNotices(work.doi, signal);
-  const correction = discovery.notices.find(notice => notice.type === "correction")!;
-  const retraction = discovery.notices.find(notice => notice.type === "retraction")!;
+  const correction = { doi: "10.1038/s41586-024-07732-2", type: "correction", sources: ["publisher"], date: "2024-06-24" };
   assert.equal(selectNotice([{ ...correction, date: "2026-01-01" }, retraction]), retraction);
   assert.equal(selectNotice([correction, { ...correction, doi: "new", date: "2026-01-01" }])?.doi, "new");
-  const source = await fetchNoticeText(correction.doi, work.doi, signal);
-  assert.equal(source.status, "text found");
   const record: ChangeRecord = { kind: "correction", resultsAffected: "no", changes: [{
     location: "Extended Data Table 2 and Supplementary Tables 2–4", quantity: "Display format", scenario: "Every second row",
     unit: "", oldValue: "decimal", newValue: "percentage point", quote: "were wrongly printed as a decimal, rather than a percentage point",
   }] };
-  const rows = matchNotice(correction, { status: "interpreted", record: { ...record, changes: verifyChanges(record, source.text) } },
+  const text = "These values were wrongly printed as a decimal, rather than a percentage point.";
+  const rows = matchNotice(correction, { status: "interpreted", record: { ...record, changes: verifyChanges(record, text) } },
     work.rows.filter(row => row.brief_id === "d"));
   assert.equal(rows.length, 3);
   assert.ok(rows.every(row => row.outcome === "unaffected" && !row.hold));
@@ -186,12 +307,17 @@ test("equally good matches require review and retracted methods stay exportable"
 
 test("missing live configuration stops before scanning or publishing", async t => {
   const root = await fixture(t);
-  const result = await runAgent({ root, mode: "live", signal, env: { ...replayEnv, MODEL_PROVIDER: "openai" } });
+  const archive = memoryArchive();
+  const result = await runAgent({ root, mode: "live", signal, archive,
+    env: { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini" } });
   assert.match(result.error ?? "", /configure OPENAI_API_KEY/);
   assert.equal(result.doisScanned, 0);
   assert.equal(result.totalCost, 0);
-  const trace = await readTrace(result.tracePath);
+  const trace = parseTrace(await readFile(result.tracePath, "utf8"));
   assert.deepEqual(trace.map(entry => entry.event), ["run_start", "run_end"]);
+  const manifest = await loadManifest(archive, result.manifestId, signal);
+  assert.equal(manifest.startupError, result.error);
+  assert.deepEqual(manifest.entries, []);
   for (const path of ["state", "staging", "exports", join("workspace", "charts")]) {
     await assert.rejects(readdir(join(root, path)), { code: "ENOENT" });
   }

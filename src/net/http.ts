@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { recordingsDirectory, userAgent } from "../config.js";
+import { diskArchive, missingRecording, readHttpBody, sha256, type HttpEntry, type RunRecording } from "../recordings/index.js";
+
+export { sha256 } from "../recordings/index.js";
 
 const allowedOrigins = new Set(["https://api.crossref.org", "https://www.ebi.ac.uk", "https://api.keenable.ai"]);
 const nextRequestAt = new Map<string, number>();
@@ -16,13 +16,14 @@ const credentialNames = new Set([
 ]);
 
 export type HttpMode = "live" | "replay";
-type HttpEvent = { url: string; status: number | null; sha256: string | null; mode: HttpMode; reason?: string };
+type HttpEvent = { url: string; status: number | null; sha256: string | null; mode: HttpMode; fetchedAt?: string; reason?: string };
 const httpContext = new AsyncLocalStorage<{ mode: HttpMode; directory: string; trace: (event: HttpEvent) => Promise<void>;
-  recorded: (url: string, hash: string) => Promise<void> }>();
+  recorded: (url: string, hash: string) => Promise<void>; run?: RunRecording; keenableDisabled?: boolean }>();
 
 export function withHttpTrace<T>(mode: HttpMode, trace: (event: HttpEvent) => Promise<void>,
-  recorded: (url: string, hash: string) => Promise<void>, run: () => Promise<T>, directory = recordingsDirectory()): Promise<T> {
-  return httpContext.run({ mode, directory, trace, recorded }, run);
+  recorded: (url: string, hash: string) => Promise<void>, run: () => Promise<T>, directory = recordingsDirectory(),
+  recording?: RunRecording): Promise<T> {
+  return httpContext.run({ mode, directory, trace, recorded, run: recording }, run);
 }
 
 export function httpMode(): string {
@@ -31,6 +32,17 @@ export function httpMode(): string {
 
 async function traceHttp(event: HttpEvent): Promise<void> {
   await httpContext.getStore()?.trace(event);
+}
+
+export function keenablePublic(): boolean {
+  return httpContext.getStore()?.run?.manifest.keenablePublic ?? !process.env.KEENABLE_API_KEY?.trim();
+}
+
+export function keenableDisabled(): boolean { return !!httpContext.getStore()?.keenableDisabled; }
+
+export function disableKeenable(): void {
+  const scope = httpContext.getStore();
+  if (scope) scope.keenableDisabled = true;
 }
 
 export type TextResponse = {
@@ -50,12 +62,14 @@ export class Cancelled extends Error {
   }
 }
 
-function ensureActive(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new Cancelled();
+export class RequestFailure extends Error {
+  constructor(readonly reason: string, readonly status: number | null, replay = false) {
+    super(replay ? `replayed failure: ${reason}` : reason);
+  }
 }
 
-export function sha256(text: string | Uint8Array): string {
-  return createHash("sha256").update(text).digest("hex");
+function ensureActive(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new Cancelled();
 }
 
 function isCredential(name: string): boolean {
@@ -104,7 +118,8 @@ export function redact(text: string, secrets: Set<string>): string {
 }
 
 export function checkedProviderFetch(origin: string, signal: AbortSignal,
-  preflight: (body: string) => void, onStatus?: (status: number) => void): typeof fetch {
+  preflight: (body: string) => void, onStatus?: (status: number) => void,
+  promptHash?: string, secrets = new Set<string>()): typeof fetch {
   return async (input, init) => {
     ensureActive(signal);
     const request = new Request(input, init);
@@ -117,20 +132,31 @@ export function checkedProviderFetch(origin: string, signal: AbortSignal,
     safeUrl.search = "";
     safeUrl.hash = "";
     preflight(await request.clone().text());
+    const address = redact(safeUrl.href, secrets);
+    const context = httpContext.getStore();
     let status: number | null = null;
-    let digest: string | null = null;
     let response: Response;
+    let fetchedAt = new Date().toISOString();
     try {
       response = await fetch(request, { signal: AbortSignal.any([signal, request.signal]), redirect: "error" });
+      fetchedAt = new Date().toISOString();
       status = response.status;
       onStatus?.(status);
-      digest = sha256(new Uint8Array(await response.clone().arrayBuffer()));
     } catch {
-      await traceHttp({ url: safeUrl.href, status, sha256: digest, mode: "live", reason: "provider request failed" });
+      const reason = signal.aborted ? "cancelled" : "provider request failed";
+      await recordFailure({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status, reason, retry: false });
       ensureActive(signal);
       throw new Error("provider request failed");
     }
-    await traceHttp({ url: safeUrl.href, status, sha256: digest, mode: "live" });
+    if (!response.ok) {
+      await recordFailure({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status,
+        reason: `HTTP ${status}`, retry: false });
+    } else if (context?.run) {
+      await recordSuccess({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status },
+        response.clone(), secrets, signal);
+    } else {
+      await traceHttp({ url: address, status, sha256: null, mode: "live", fetchedAt });
+    }
     return response;
   };
 }
@@ -145,48 +171,46 @@ function retryAfterMs(value: string | null): number {
   return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
 }
 
-async function readRecording(file: string, url: string, signal?: AbortSignal): Promise<TextResponse> {
-  let text: string;
-  try {
-    text = await readFile(file, { encoding: "utf8", signal });
-  } catch (error) {
-    ensureActive(signal);
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      throw new Error("not in recording");
-    }
-    throw new Error("could not read recording");
-  }
-  ensureActive(signal);
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new Error("invalid HTTP recording");
-  }
-  if (typeof value !== "object" || value === null || !("url" in value) || value.url !== url ||
-      !("status" in value) || value.status !== 200 || !("fetchedAt" in value) ||
-      typeof value.fetchedAt !== "string" || !Number.isFinite(Date.parse(value.fetchedAt)) ||
-      !("body" in value) || typeof value.body !== "string" ||
-      !("sha256" in value) || value.sha256 !== sha256(value.body)) {
-    throw new Error("invalid HTTP recording");
-  }
-  return { url, status: value.status, fetchedAt: value.fetchedAt, body: value.body, sha256: value.sha256 };
+async function recordFailure(fields: Omit<Extract<HttpEntry, { outcome: "failure" }>, "outcome">): Promise<void> {
+  httpContext.getStore()?.run?.append({ ...fields, outcome: "failure" });
+  await traceHttp({ url: fields.url, status: fields.status, sha256: null, mode: "live", reason: fields.reason, fetchedAt: fields.fetchedAt });
 }
 
-async function saveRecording(file: string, response: TextResponse, signal?: AbortSignal): Promise<void> {
-  const directory = dirname(file);
-  const temporary = join(directory, randomUUID() + ".tmp");
+async function recordSuccess(fields: Omit<Extract<HttpEntry, { outcome: "success" }>, "outcome" | "bodyHash">, response: Response,
+  secrets: Set<string>, signal: AbortSignal, timeout?: AbortSignal): Promise<TextResponse> {
+  const context = httpContext.getStore();
+  const archive = context?.run?.archive ?? diskArchive(context?.directory ?? recordingsDirectory());
+  let body: string;
   try {
-    await mkdir(directory, { recursive: true });
-    ensureActive(signal);
-    await writeFile(temporary, JSON.stringify(response, null, 2) + "\n", { flag: "wx", signal });
-    ensureActive(signal);
-    await rename(temporary, file);
+    body = redact(await response.text(), secrets);
   } catch {
-    await rm(temporary, { force: true }).catch(() => undefined);
+    const reason = signal.aborted ? "cancelled" : timeout?.aborted ? "request timed out" : "response body unavailable";
+    await recordFailure({ ...fields, reason, retry: false });
     ensureActive(signal);
-    throw new Error("could not save HTTP recording");
+    throw new RequestFailure(reason, fields.status);
   }
+  const bodyHash = sha256(body);
+  let written: boolean;
+  try {
+    const type = response.headers.get("content-type");
+    const contentType = type === null ? null : redact(type, secrets);
+    written = await archive.writeOnce(`http/${bodyHash}.json`, JSON.stringify({ body, contentType }) + "\n", signal);
+    if (!written) await readHttpBody(archive, bodyHash, signal);
+  } catch {
+    await recordFailure({ ...fields, reason: "could not save HTTP recording", retry: false });
+    ensureActive(signal);
+    throw new RequestFailure("could not save HTTP recording", fields.status);
+  }
+  context?.run?.append({ ...fields, outcome: "success", bodyHash });
+  await traceHttp({ url: fields.url, status: fields.status, sha256: bodyHash, mode: "live", fetchedAt: fields.fetchedAt });
+  if (written) await context?.recorded(fields.url, bodyHash);
+  return { url: fields.url, status: fields.status, fetchedAt: fields.fetchedAt, body, sha256: bodyHash };
+}
+
+export async function traceReplayHttp(entry: HttpEntry): Promise<void> {
+  await traceHttp({ url: entry.url, status: entry.status, fetchedAt: entry.fetchedAt, mode: "replay",
+    sha256: entry.outcome === "success" ? entry.bodyHash : null,
+    reason: entry.outcome === "failure" ? `replayed failure: ${entry.reason}` : undefined });
 }
 
 export async function getText(input: string | URL, { headers, signal }: Options = {}): Promise<TextResponse> {
@@ -216,26 +240,22 @@ export async function getText(input: string | URL, { headers, signal }: Options 
     if (credential) secrets.add(credential);
   }
   const safeUrl = recordingUrl(url, secrets);
-  const directory = httpContext.getStore()?.directory ?? recordingsDirectory();
-  const file = join(directory, "http", sha256("GET " + safeUrl) + ".json");
+  const run = httpContext.getStore()?.run;
   const mode = httpMode();
   if (mode === "replay") {
-    let response: TextResponse;
-    try {
-      response = await readRecording(file, safeUrl, signal);
-    } catch (error) {
-      if (error instanceof Cancelled) throw error;
-      const reason = error instanceof Error ? error.message : "recording unavailable";
-      await traceHttp({ url: safeUrl, status: null, sha256: null, mode, reason });
-      if (reason === "not in recording" && httpContext.getStore() && url.origin === "https://api.keenable.ai"
-          && url.pathname === "/v1/fetch") {
-        url.pathname = "/v1/fetch/public";
-        return getText(url, { signal });
+    for (;;) {
+      const entry = run?.nextHttp(safeUrl);
+      if (!entry || !run) {
+        await traceHttp({ url: safeUrl, status: null, sha256: null, mode, reason: "unresolved: not in recording" });
+        throw missingRecording();
       }
-      throw error;
+      await traceReplayHttp(entry);
+      if (entry.outcome === "success") {
+        const { body } = await readHttpBody(run.archive, entry.bodyHash, signal ?? new AbortController().signal);
+        return { url: entry.url, status: entry.status, fetchedAt: entry.fetchedAt, body, sha256: entry.bodyHash };
+      }
+      if (!entry.retry) throw new RequestFailure(entry.reason, entry.status, true);
     }
-    await traceHttp({ url: safeUrl, status: response.status, sha256: response.sha256, mode });
-    return response;
   }
   if (mode !== "live") throw new Error("invalid AGENT_MODE");
 
@@ -260,42 +280,26 @@ export async function getText(input: string | URL, { headers, signal }: Options 
       nextRequestAt.set(host, performance.now() + requestIntervalMs);
       response = await pending;
     } catch {
-      await traceHttp({ url: safeUrl, status: null, sha256: null, mode, reason: "network request failed" });
+      const reason = signal?.aborted ? "cancelled" : timeout.aborted ? "request timed out" : "network request failed";
+      await recordFailure({ kind: "http", method: "GET", url: safeUrl, status: null, fetchedAt: new Date().toISOString(), reason, retry: false });
       ensureActive(signal);
-      throw new Error(timeout.aborted ? "request timed out" : "network request failed");
+      throw new RequestFailure(reason, null);
     }
-    ensureActive(signal);
     const { status } = response;
     const fetchedAt = new Date().toISOString();
+    const fields = { kind: "http", method: "GET", url: safeUrl, status, fetchedAt } as const;
+    if (response.ok) return recordSuccess(fields, response, secrets, signal ?? new AbortController().signal, timeout);
     const retryable = status === 429 || (status >= 500 && status < 600);
+    const retry = retryable && attempt < maxRetries;
     if (retryable) {
       const now = performance.now();
       const serverDelay = retryAfterMs(response.headers.get("Retry-After"));
-      const backoff = attempt < maxRetries ? requestIntervalMs * 2 ** attempt : 0;
+      const backoff = retry ? requestIntervalMs * 2 ** attempt : 0;
       nextRequestAt.set(host, Math.max(nextRequestAt.get(host) ?? 0, now + serverDelay, now + backoff));
-      if (attempt < maxRetries) {
-        const retryBody = await response.text().catch(() => undefined);
-        await traceHttp({ url: safeUrl, status, sha256: retryBody === undefined ? null : sha256(redact(retryBody, secrets)), mode });
-        continue;
-      }
     }
-
-    let body: string;
-    try {
-      body = redact(await response.text(), secrets);
-    } catch {
-      await traceHttp({ url: safeUrl, status, sha256: null, mode, reason: "response body unavailable" });
-      ensureActive(signal);
-      throw new Error(timeout.aborted ? "request timed out" : "response body unavailable");
-    }
+    await recordFailure({ ...fields, reason: `HTTP ${status}`, retry });
+    void response.body?.cancel().catch(() => undefined);
     ensureActive(signal);
-    const result = { url: safeUrl, status, fetchedAt, body, sha256: sha256(body) };
-    await traceHttp({ url: safeUrl, status, sha256: result.sha256, mode });
-    if (status === 200) {
-      await saveRecording(file, result, signal);
-      await httpContext.getStore()?.recorded(safeUrl, result.sha256);
-    }
-    ensureActive(signal);
-    return result;
+    if (!retry) throw new RequestFailure(`HTTP ${status}`, status);
   }
 }

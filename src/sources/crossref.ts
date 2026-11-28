@@ -1,4 +1,4 @@
-import { Cancelled, getText, httpMode } from "../net/http.js";
+import { Cancelled, getText, httpMode, RequestFailure } from "../net/http.js";
 import { parseJson, reasonFor, record, requireSuccess } from "./response.js";
 
 const crossref = "https://api.crossref.org";
@@ -31,7 +31,11 @@ function crossrefUrl(path: string, params: Record<string, string> = {}): URL {
 
 export async function getCrossrefWork(doi: string, signal?: AbortSignal, get = getText): Promise<Record<string, unknown> | undefined> {
   const url = crossrefUrl("/works/" + encodeURIComponent(doi.trim().toLowerCase()));
-  const response = await get(url, { signal });
+  const response = await get(url, { signal }).catch(error => {
+    if (error instanceof RequestFailure && error.status === 404 && error.reason === "HTTP 404") return undefined;
+    throw error;
+  });
+  if (!response) return;
   if (response.status === 404) return;
   requireSuccess(response);
   const work = record(parseJson(response).message);
@@ -94,12 +98,12 @@ function readNotices(body: Record<string, unknown>, originalDoi: string): Notice
   return [...notices.values()].map((notice) => ({ ...notice, sources: [...notice.sources].sort() }));
 }
 
-export async function discoverNotices(originalDoi: string, signal?: AbortSignal): Promise<DiscoveryResult> {
+export async function discoverNotices(originalDoi: string, signal?: AbortSignal, get = getText): Promise<DiscoveryResult> {
   try {
     const doi = originalDoi.trim().toLowerCase();
     const url = crossrefUrl("/works", { filter: "updates:" + doi, rows: "100" });
 
-    const response = await getText(url, { signal });
+    const response = await get(url, { signal });
     requireSuccess(response);
     const notices = readNotices(parseJson(response), doi);
     return { status: notices.length ? "found" : "no known notice", notices };

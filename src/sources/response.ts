@@ -1,4 +1,4 @@
-import type { TextResponse } from "../net/http.js";
+import { RequestFailure, type TextResponse } from "../net/http.js";
 
 export function record(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
@@ -23,5 +23,7 @@ export function requireSuccess({ status }: TextResponse): void {
 }
 
 export function reasonFor(error: unknown): string {
+  if (error instanceof RequestFailure) return error.reason;
+  if (error instanceof Error && error.message === "unresolved: not in recording") return "not in recording";
   return error instanceof Error ? error.message : "unexpected error";
 }

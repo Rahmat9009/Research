@@ -26,7 +26,7 @@ process.env.KEENABLE_API_KEY = "";
 const original = "10.1038/s41586-024-07219-0";
 const retraction = { doi: "10.1038/s41586-025-09726-0", type: "retraction", sources: ["publisher"], date: "2025-12-03" };
 
-async function fixture(t: TestContext, focused = false): Promise<string> {
+async function fixture(t: TestContext, focused?: "damages" | "warming"): Promise<string> {
   const temp = await realpath(tmpdir());
   const prefix = "research-agent-test-";
   const root = await mkdtemp(join(temp, prefix));
@@ -38,15 +38,17 @@ async function fixture(t: TestContext, focused = false): Promise<string> {
   });
   await mkdir(join(root, "workspace"));
   if (focused) {
+    const focusDoi = focused === "warming" ? "10.1038/s43247-024-01808-7" : original;
+    const briefPattern = focused === "warming" ? /^[ab]-/ : /^[de]-/;
     await mkdir(join(root, "workspace", "briefs"));
     const workspace = join(repo, "workspace");
     for (const name of await readdir(join(workspace, "briefs"))) {
-      if (/^[de]-/.test(name)) await cp(join(workspace, "briefs", name), join(root, "workspace", "briefs", name));
+      if (briefPattern.test(name)) await cp(join(workspace, "briefs", name), join(root, "workspace", "briefs", name));
     }
     const { rows } = parseEvidence(await readFile(join(workspace, "evidence.csv"), "utf8"));
     const works = JSON.parse(await readFile(join(workspace, "bibliography.json"), "utf8")) as { DOI: string }[];
-    await writeFile(join(root, "workspace", "evidence.csv"), serializeEvidence(rows.filter(row => row.doi === original)));
-    await writeFile(join(root, "workspace", "bibliography.json"), JSON.stringify(works.filter(work => work.DOI === original)));
+    await writeFile(join(root, "workspace", "evidence.csv"), serializeEvidence(rows.filter(row => row.doi === focusDoi)));
+    await writeFile(join(root, "workspace", "bibliography.json"), JSON.stringify(works.filter(work => work.DOI === focusDoi)));
     return root;
   }
   await Promise.all([
@@ -125,10 +127,44 @@ test("the frozen run reproduces the expected holds, exports, notices and warming
   }
 });
 
+test("an unlinked notice in the main pipeline never reaches the model or stages a repair", async t => {
+  const root = await fixture(t, "warming");
+  const archive = memoryArchive();
+  const doi = "10.1038/s43247-024-01808-7";
+  const notice = "10.1038/s43247-024-01899-2";
+  const hosts: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    hosts.push(url.hostname);
+    if (url.hostname === "api.crossref.org") {
+      if (url.pathname === "/works") return Response.json({ message: { "total-results": 1,
+        items: [{ DOI: notice, "update-to": [{ DOI: doi, type: "correction", source: "publisher" }] }] } });
+      return Response.json({ message: { title: ["Durability of carbon dioxide removal is critical for Paris climate goals"] } });
+    }
+    assert.equal(url.hostname, "www.ebi.ac.uk");
+    if (url.pathname.endsWith("/search")) return Response.json({ resultList: { result: [{ doi: notice, inEPMC: "Y", pmcid: "PMC123" }] } });
+    return new Response("<article><body>The value in the abstract was 1.1 °C and should be 0.8 °C. This text refers to an unrelated source.</body></article>");
+  });
+  const env = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "test-only-key",
+    MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2" };
+  const result = await runAgent({ root, mode: "live", signal, env, archive });
+  assert.equal(result.error, undefined);
+  assert.equal(result.interpretationsUnresolved, 1);
+  assert.ok(!hosts.includes("api.openai.com"));
+  const manifest = await loadManifest(archive, result.manifestId, signal);
+  assert.ok(manifest.entries.every(entry => entry.kind === "http" && entry.method === "GET"));
+  const store = await loadStore(root, signal);
+  const review = store.reviews[store.holds.a.reviewKeys[0]];
+  assert.ok(review.unresolvedItems.includes("unresolved: unverified: page may not be the notice"));
+  assert.deepEqual(review.stagedPaths, []);
+  await assert.rejects(readdir(join(root, "staging")), { code: "ENOENT" });
+  assert.ok(!(await readdir(join(root, "exports"))).includes("a.html"));
+});
+
 test("freezing the timeout run keeps its Keenable prompt even with an older Europe PMC success", async t => {
   const files = new Map<string, string>();
   const archive = memoryArchive(files);
-  const root = await fixture(t, true);
+  const root = await fixture(t, "damages");
   const creds = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "test-model-key-only",
     MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2" };
   const previous = process.env.KEENABLE_API_KEY;

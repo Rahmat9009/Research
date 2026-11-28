@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -78,8 +79,16 @@ export const modelRecordingSchema = z.strictObject({ provider: providerSchema, m
   recordedAt: z.iso.datetime(), responseId: z.string().min(1).optional(), object: changeRecordSchema,
   usage: modelUsageSchema, costUsd: z.number().nonnegative() });
 type Recording = z.infer<typeof modelRecordingSchema>;
-type LiveConfig = { provider: Recording["provider"]; model: string; apiKey: string; input: number; output: number; max: number };
-type ModelCall = { recording: Recording } | { reason: string; status?: number };
+type LiveConfig = { provider: Recording["provider"]; model: string; apiKey: string; input: number; output: number; max: number; intervalMs: number };
+type ModelCall = { recording: Recording } | { reason: string; status?: number; retryDelayMs?: number };
+type ModelClock = { now(): number; sleep(milliseconds: number, signal: AbortSignal): Promise<void> };
+const modelClock: ModelClock = { now: () => performance.now(), async sleep(milliseconds, signal) {
+  while (milliseconds > 0) {
+    const slice = Math.min(milliseconds, 2_147_483_647);
+    await delay(Math.ceil(slice), undefined, { signal });
+    milliseconds -= slice;
+  }
+} };
 type RecordingIO = {
   read(path: string, signal: AbortSignal): Promise<string>;
   write(path: string, content: string, signal: AbortSignal): Promise<boolean | void>;
@@ -106,11 +115,12 @@ export class Interpreter {
   private cost = 0;
   private originalCost = 0;
   private unavailable?: string;
+  private nextModelAt = 0;
   private readonly maxOutputTokens = 2_048;
 
   constructor(private readonly directory: string, readonly mode: HttpMode, readonly signal: AbortSignal, readonly log: Log,
     private readonly env: NodeJS.ProcessEnv = process.env, private readonly recordings: RecordingIO = diskRecordings,
-    private readonly run?: RunRecording) {
+    private readonly run?: RunRecording, private readonly clock: ModelClock = modelClock) {
     const useManifest = mode === "replay" && run;
     const provider = useManifest ? run.manifest.model?.provider : env.MODEL_PROVIDER?.trim();
     const model = useManifest ? run.manifest.model?.name : env.MODEL_NAME?.trim();
@@ -125,10 +135,12 @@ export class Interpreter {
       const key = providers[parsed.data].key;
       const apiKey = env[key]?.trim();
       if (!apiKey) throw new Error(`configure ${key} for live interpretation`);
+      const rpm = nonnegative(env.MODEL_MAX_RPM, "MODEL_MAX_RPM", 10);
+      if (!Number.isSafeInteger(rpm) || rpm < 1) throw new Error("configure MODEL_MAX_RPM as a positive integer");
       this.live = { model, provider: parsed.data, apiKey,
         input: nonnegative(env.MODEL_PRICE_INPUT_PER_MTOK, "MODEL_PRICE_INPUT_PER_MTOK"),
         output: nonnegative(env.MODEL_PRICE_OUTPUT_PER_MTOK, "MODEL_PRICE_OUTPUT_PER_MTOK"),
-        max: nonnegative(env.MAX_RUN_USD, "MAX_RUN_USD", 1) };
+        max: nonnegative(env.MAX_RUN_USD, "MAX_RUN_USD", 1), intervalMs: Math.ceil(60_000 / rpm) };
     }
   }
 
@@ -181,6 +193,12 @@ export class Interpreter {
       let attempt: ModelCall;
       try {
         attempt = await this.callModel(prompt, hash, this.live);
+        for (let retry = 0; !("recording" in attempt) && attempt.status === 429 && retry < 3; retry++) {
+          const milliseconds = Math.max(1_000 * 2 ** retry, attempt.retryDelayMs ?? 0);
+          await this.log("model_retry", { promptHash: hash, httpStatus: 429, retry: retry + 1, waitMs: milliseconds });
+          await this.clock.sleep(milliseconds, this.signal);
+          attempt = await this.callModel(prompt, hash, this.live);
+        }
       } catch (error) {
         this.run?.append({ kind: "model", promptHash: hash, outcome: "failure",
           reason: error instanceof BudgetExceeded ? "budget exceeded" : this.signal.aborted ? "cancelled" : "unresolved: model request failed" });
@@ -218,8 +236,8 @@ export class Interpreter {
         return { status: "unresolved", reason };
       }
       try {
-        if (entry.http.length) await traceReplayedModelInput(hash, prompt);
         for (const request of entry.http) {
+          await traceReplayedModelInput(hash, prompt);
           await traceReplayHttp(request);
           if (request.outcome === "success") await readHttpBody(run.archive, request.bodyHash, this.signal);
         }
@@ -258,10 +276,11 @@ export class Interpreter {
     this.checkBudget(reservation(system + prompt), config);
     let budgetError: BudgetExceeded | undefined;
     let httpStatus: number | undefined;
+    let retryDelayMs = 0;
     let reserved = 0;
     const secrets = new Set([apiKey, ...Object.values(providers).map(provider => this.env[provider.key]?.trim()),
       this.env.KEENABLE_API_KEY?.trim(), this.env.CROSSREF_MAILTO?.trim()].filter((key): key is string => !!key));
-    const customFetch = checkedProviderFetch(new URL(baseURL).origin, this.signal, body => {
+    const customFetch = checkedProviderFetch(new URL(baseURL).origin, this.signal, async body => {
       try {
         const next = reserved + reservation(body);
         this.checkBudget(next, config);
@@ -270,7 +289,12 @@ export class Interpreter {
         if (error instanceof BudgetExceeded) budgetError = error;
         throw error;
       }
-    }, status => { httpStatus = status; }, hash, secrets);
+      const now = this.clock.now();
+      const start = Math.max(now, this.nextModelAt);
+      this.nextModelAt = start + config.intervalMs;
+      if (start > now) await this.clock.sleep(start - now, this.signal);
+      this.signal.throwIfAborted();
+    }, (status, retry) => { httpStatus = status; retryDelayMs = retry; }, hash, secrets);
     const settings = { baseURL, apiKey, fetch: customFetch };
     const model = provider === "openai" ? createOpenAI(settings).chat(modelName)
       : provider === "anthropic" ? createAnthropic(settings)(modelName)
@@ -295,8 +319,8 @@ export class Interpreter {
       this.signal.throwIfAborted();
       if (budgetError) throw budgetError;
       const status = httpStatus !== undefined && httpStatus >= 400 ? httpStatus : undefined;
-      return { status, reason: status ? `unresolved: model request failed (HTTP ${status})`
-        : "unresolved: model request or structured output failed" };
+      return { status, retryDelayMs, reason: status === 429 ? "unresolved: model rate-limited"
+        : status ? `unresolved: model request failed (HTTP ${status})` : "unresolved: model request or structured output failed" };
     }
   }
 }

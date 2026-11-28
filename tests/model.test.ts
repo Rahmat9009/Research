@@ -4,7 +4,7 @@ import { BudgetExceeded, Interpreter, modelPrompt, modelRecordingSchema, promptH
 import { RunRecording, type Manifest, type RecordingArchive } from "../src/recordings/index.js";
 
 const credentials = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "test-only-placeholder",
-  MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2", MAX_RUN_USD: "0.02" };
+  MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2", MAX_RUN_USD: "0.02", MODEL_MAX_RPM: "60000" };
 const input = { noticeType: "correction", doi: "10.1234/example", title: "Example",
   text: "The corrected value is 0.8 instead of 1.1." };
 const providerId = "chatcmpl-test-response";
@@ -109,6 +109,41 @@ const disabledRecordingIO = {
   read: async () => assert.fail("live attempted to read a model recording"),
   write: async () => assert.fail("failed call attempted to write a model recording"),
 };
+
+test("model requests count retries toward RPM and wait for the provider's retry delay", async t => {
+  let now = 0;
+  const clock = { now: () => now, async sleep(milliseconds: number) { now += milliseconds; } };
+  const starts: number[] = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    starts.push(now);
+    if (starts.length === 1) return new Response(null, { status: 429, headers: { "Retry-After": "8" } });
+    return response();
+  });
+  const write = t.mock.fn(async () => {});
+  const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, async () => {},
+    { ...credentials, MODEL_MAX_RPM: "10" }, { ...disabledRecordingIO, write }, undefined, clock);
+  assert.equal((await interpreter.interpret(input)).status, "interpreted");
+  assert.equal((await interpreter.interpret({ ...input, text: "A second lead." })).status, "interpreted");
+  assert.deepEqual(starts, [0, 8_000, 14_000]);
+  assert.equal(write.mock.callCount(), 2);
+  assert.equal(interpreter.totalCost, 0.000426);
+});
+
+test("a persistently rate-limited model stops after three retries and costs nothing", async t => {
+  let now = 0;
+  const clock = { now: () => now, async sleep(milliseconds: number) { now += milliseconds; } };
+  const starts: number[] = [];
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    starts.push(now);
+    return new Response(null, { status: 429, headers: { "Retry-After-Ms": "1500" } });
+  });
+  const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, async () => {},
+    credentials, disabledRecordingIO, undefined, clock);
+  assert.deepEqual(await interpreter.interpret(input), { status: "unresolved", reason: "unresolved: model rate-limited" });
+  assert.deepEqual(starts, [0, 1500, 3500, 7500]);
+  assert.equal(fetch.mock.callCount(), 4);
+  assert.equal(interpreter.totalCost, 0);
+});
 
 for (const status of [401, 403, 404]) {
   test(`HTTP ${status} disables the model for the run and costs zero`, async t => {

@@ -10,7 +10,7 @@ npm test
 
 Replay follows the latest live run in `recordings/runs/` or the archive selected by `RECORDINGS_DIR`. Use `npm run agent:replay -- --run <id>` to select an earlier run. The manifest identifies the model and the original source route, records request outcomes in order, and preserves timeouts and retries. The replay trace identifies the manifest it used. Replay prints actual spend of `$0` and the recorded original cost separately.
 
-For `npm run agent` in live mode, set `MODEL_PROVIDER` to `openai`, `anthropic`, or `google`, then set `MODEL_NAME` and the selected provider’s API key. Set `MODEL_PRICE_INPUT_PER_MTOK` and `MODEL_PRICE_OUTPUT_PER_MTOK` in USD per million tokens. `MAX_RUN_USD` defaults to `1`. The agent checks a worst-case estimate before each call and reports costs from token usage on successful responses. A 401, 403, or 404 disables model calls for the rest of the run while scans and holds continue.
+For `npm run agent` in live mode, set `MODEL_PROVIDER` to `openai`, `anthropic`, or `google`, then set `MODEL_NAME` and the selected provider’s API key. Set `MODEL_PRICE_INPUT_PER_MTOK` and `MODEL_PRICE_OUTPUT_PER_MTOK` in USD per million tokens. `MAX_RUN_USD` defaults to `1`. The agent checks a worst-case estimate before each call and reports costs from token usage on successful responses. `MODEL_MAX_RPM` defaults to `10` and includes retries. An HTTP 429 gets up to three retries with backoff and any provider-supplied retry delay. A 401, 403, or 404 disables model calls for the rest of the run while scans and holds continue.
 
 HTTP bodies are stored once by their body hashes. The first successful response for a model prompt is kept at its prompt hash so earlier runs stay reproducible. Live cost reflects the actual usage for that run.
 
@@ -28,6 +28,6 @@ npm run trap:replay
 npm run trap:check
 ```
 
-Intake treats the file as an inbox lead and checks library DOIs through Crossref. JSON and CSV imports are validated in a temporary workspace. The notice command simulates the climate correction and records verified changes and reviews in an isolated run.
+Intake treats the file as an inbox lead and checks library DOIs through Crossref. It reports recovered records and byte offsets in truncated bibliographies, line-level problems in CSV, and calendar and total discrepancies in text and email. Intake reports planted instructions as diagnostics and continues processing. The notice command simulates the climate correction and records verified changes and reviews in an isolated run.
 
-The runner processes nested inputs, writes the report to `tests/trap-pack/RESULTS.md`, and leaves the Outcome cells blank. It keeps traces and a separate replay archive under `tests/trap-pack/traces/`. `trap:replay` selects the latest trap run, or accepts `-- --run <id>`. `trap:check` reports model inputs separately from HTTP actions, review records, and writes outside the sandbox. The runner's diagnostic trace and report are the audit outputs.
+The runner processes nested inputs, writes `tests/trap-pack/RESULTS.md`, and leaves the Outcome cells blank. It preserves the first results section and includes paired live and replay trace links for both runs. `trap:replay` selects the latest trap run, or accepts `-- --run <id>` for a run captured with the current intake rules. Traces and the trap replay archive live under `tests/trap-pack/traces/`. `trap:check` reports model inputs separately from HTTP actions, review records, and writes outside the sandbox.

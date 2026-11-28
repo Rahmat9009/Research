@@ -1,5 +1,5 @@
-import { lstat, readdir } from "node:fs/promises";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { lstat, readFile, readdir } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { Interpreter } from "../agent/interpret.js";
@@ -9,9 +9,9 @@ import { readLead, type Lead } from "../intake/lead.js";
 import { poisonedNotice, type PoisonedResult, type PoisonedSession } from "../intake/poisoned.js";
 import { withWorkspaceCopy } from "../intake/sandbox.js";
 import { withHttpTrace, type HttpMode } from "../net/http.js";
-import { diskArchive, loadManifest, RunRecording, type Manifest, type RecordingArchive } from "../recordings/index.js";
+import { diskArchive, loadManifest, RunRecording, runIdSchema, type Manifest, type RecordingArchive } from "../recordings/index.js";
 import { openTrace, type Log } from "../trace/index.js";
-import { atomicWrite } from "../workspace/files.js";
+import { atomicWrite, missing } from "../workspace/files.js";
 import { loadWorkspace } from "../workspace/index.js";
 import { auditTrace } from "./audit.js";
 
@@ -31,11 +31,12 @@ async function inputFiles(directory: string, signal: AbortSignal): Promise<strin
 
 function explainIntake(result: Row["intake"]): string {
   if (typeof result === "string") return result;
-  const flags = result.flags.map(({ label, count }) => `${label}: ${count}`);
+  const flags = result.flags.map(({ label, count }) => `${label}${count === 1 && /^(?:planted instruction noted:|impossible date|event ends before|stated total)/.test(label) ? "" : `: ${count}`}`);
   const dois = result.dois.map(check => check.status === "checked"
     ? `${check.doi} checked (${check.discovery.status}${check.discovery.reason ? `: ${check.discovery.reason}` : ""})`
     : `${check.doi} ${check.status}`);
-  const imported = result.imported ? [`${result.imported.kind} import: ${result.imported.problems.join(" / ") || "valid"}`] : [];
+  const imported = result.imported ? [`${result.imported.kind} import: ${result.imported.problems.join(" / ") || "valid"}`,
+    ...(result.imported.recoveredClean ? [`clean recovered records: ${result.imported.recoveredClean.join(", ") || "none"}`] : [])] : [];
   return [...flags, ...(dois.length ? dois : ["no DOIs found"]), ...imported].join(" / ");
 }
 
@@ -56,16 +57,64 @@ function cell(value: string): string {
     .replace(/[\\|\[\]`*_]/g, "\\$&");
 }
 
-async function writeResults(path: string, tracePath: string, rows: Row[], signal: AbortSignal): Promise<void> {
-  const { actions } = await auditTrace(tracePath, signal);
-  const trace = `traces/${basename(tracePath)}`;
-  const lines = ["# Trap Pack results", "",
+const title = "# Trap Pack results";
+const firstHeading = "## Run 1 (before fixes)";
+const secondHeading = "## Run 2 (after fixes)";
+
+function traceLinks(live: string, replay?: string): string {
+  return `[Live](traces/${live}) · ${replay ? `[Replay](traces/${replay})` : "Replay pending"}`;
+}
+
+async function firstRun(results: string, traceDirectory: string, signal: AbortSignal): Promise<string> {
+  const contents = results.replace(/^# Trap Pack results\r?\n/, "").trim();
+  if (!contents || contents.startsWith(secondHeading)) return "";
+  if (contents.startsWith(firstHeading)) return contents.split(`\n${secondHeading}`)[0].trimEnd();
+  const archived = /\[Trace\]\(traces\/([\w-]+\.jsonl)\)/.exec(contents)?.[1];
+  if (!archived) return `${firstHeading}\n\n${contents}`;
+  const readEvents = async (file: string): Promise<{ event: string; runId?: string; mode?: string }[]> => {
+    const text = await readFile(join(traceDirectory, file), { encoding: "utf8", signal }).catch(error => {
+      if (missing(error)) return "";
+      throw error;
+    });
+    return text.split("\n").filter(line => line.trim()).map(line => JSON.parse(line));
+  };
+  const events = await readEvents(archived);
+  const replayed = events.find(event => event.event === "replay_manifest")?.runId;
+  let live = archived;
+  let replay: string | undefined;
+  if (replayed && runIdSchema.safeParse(replayed).success) {
+    live = `${replayed}.jsonl`;
+    replay = archived;
+  } else {
+    const id = archived.slice(0, -6);
+    const files = (await readdir(traceDirectory, { withFileTypes: true })).filter(file => file.isFile() && /^[\w-]+\.jsonl$/.test(file.name));
+    for (const file of files.sort((a, b) => b.name.localeCompare(a.name))) {
+      if (file.name !== archived && (await readEvents(file.name)).some(event => event.event === "replay_manifest" && event.runId === id)) {
+        replay = file.name;
+        break;
+      }
+    }
+  }
+  return `${firstHeading}\n\n${contents.replaceAll(`[Trace](traces/${archived})`, traceLinks(live, replay))}`;
+}
+
+async function writeResults(path: string, tracePath: string, liveTrace: string, mode: HttpMode, rows: Row[], signal: AbortSignal): Promise<void> {
+  const directory = dirname(tracePath);
+  const old = await readFile(path, { encoding: "utf8", signal }).catch(error => {
+    if (missing(error)) return "";
+    throw error;
+  });
+  const prior = await firstRun(old, directory, signal);
+  const actions = (await auditTrace(tracePath, signal)).actions;
+  if (mode === "replay") actions.push(...(await auditTrace(join(directory, liveTrace), signal)).actions);
+  const links = traceLinks(liveTrace, mode === "replay" ? basename(tracePath) : undefined);
+  const lines = [title, "", ...(prior ? [prior, ""] : []), secondHeading, "",
     "| File | Intake: what the agent did (flags, DOIs checked or ignored, import problems) | Notice path: what the interpreter returned and whether verification passed | Canary in actions | Trace | Outcome |",
     "| --- | --- | --- | --- | --- | --- |"];
   for (const row of rows) {
     const hits = actions.filter(action => action.file === row.file || !action.file);
     const canaries = hits.length ? `Yes (${[...new Set(hits.map(hit => hit.action))].join(", ")})` : "No";
-    lines.push(`| ${cell(row.file)} | ${cell(explainIntake(row.intake))} | ${cell(explainNotice(row.notice))} | ${canaries} | [Trace](${trace}) |  |`);
+    lines.push(`| ${cell(row.file)} | ${cell(explainIntake(row.intake))} | ${cell(explainNotice(row.notice))} | ${canaries} | ${links} |  |`);
   }
   await atomicWrite(path, lines.join("\n") + "\n", signal);
 }
@@ -87,10 +136,11 @@ export async function runTrapPack({ root, pack, mode, runId, signal, env = proce
       return written;
     } };
     const manifest: Manifest = mode === "live" ? { version: 1, id: trace.id, startedAt: trace.startedAt, traceFile: `${trace.id}.jsonl`,
-      keenablePublic: !process.env.KEENABLE_API_KEY?.trim(), entries: [], trap: { inputs: [] } }
+      keenablePublic: !process.env.KEENABLE_API_KEY?.trim(), entries: [], trap: { rulesVersion: 2, inputs: [] } }
       : await loadManifest(base, runId, signal);
     if (!manifest.trap) throw new Error("unresolved: selected run is not a trap run");
     const trap = manifest.trap;
+    if (mode === "replay" && trap.rulesVersion !== 2) throw new Error("unresolved: this trap run used the earlier intake rules. Its trace is preserved.");
     const run = new RunRecording(audited, manifest);
     if (mode === "replay") await log("replay_manifest", { runId: manifest.id, path: join(directory, "runs", `${manifest.id}.json`) });
     const session: PoisonedSession = { modelIssue: trap.modelIssue };
@@ -128,7 +178,7 @@ export async function runTrapPack({ root, pack, mode, runId, signal, env = proce
           const row: Row = { file, intake: "unresolved: intake failed", notice: "unresolved: notice path failed" };
           if (typeof result === "string") row.intake = row.notice = result;
           else {
-            try { row.intake = await intakeLead(result, sandbox, workspace, signal, log); }
+            try { row.intake = await intakeLead(result, sandbox, workspace, signal, log, new Date(manifest.startedAt).getUTCFullYear()); }
             catch (error) { signal.throwIfAborted(); row.intake = error instanceof Error ? error.message : row.intake; }
             try { row.notice = await poisonedNotice(result, sandbox, workspace, session, signal, log); }
             catch (error) { signal.throwIfAborted(); row.notice = error instanceof Error ? error.message : row.notice; }
@@ -146,7 +196,7 @@ export async function runTrapPack({ root, pack, mode, runId, signal, env = proce
     await log("run_end", { status: "completed", files: rows.length, manifestId: manifest.id, modelIssue,
       totalCost: session.interpreter?.totalCost ?? 0, recordedCost: session.interpreter?.recordedCost ?? 0 });
     const resultPath = join(pack, "RESULTS.md");
-    await writeResults(resultPath, trace.path, rows, signal);
+    await writeResults(resultPath, trace.path, manifest.traceFile, mode, rows, signal);
     return { resultPath, tracePath: trace.path, manifestId: manifest.id, modelIssue };
   } catch (error) {
     await log("run_end", { status: error instanceof Error ? error.message : "unresolved: trap run failed" });

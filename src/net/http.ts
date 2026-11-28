@@ -123,7 +123,7 @@ export function redact(text: string, secrets: Set<string>): string {
 }
 
 export function checkedProviderFetch(origin: string, signal: AbortSignal,
-  preflight: (body: string) => void, onStatus?: (status: number) => void,
+  preflight: (body: string) => void | Promise<void>, onStatus?: (status: number, retryDelayMs: number) => void,
   promptHash?: string, secrets = new Set<string>()): typeof fetch {
   return async (input, init) => {
     ensureActive(signal);
@@ -137,7 +137,7 @@ export function checkedProviderFetch(origin: string, signal: AbortSignal,
     safeUrl.search = "";
     safeUrl.hash = "";
     const requestBody = await request.clone().text();
-    preflight(requestBody);
+    await preflight(requestBody);
     const address = redact(safeUrl.href, secrets);
     const context = httpContext.getStore();
     await context?.audit?.("outbound_http", { mode: "live", method: "POST", url: address });
@@ -149,7 +149,7 @@ export function checkedProviderFetch(origin: string, signal: AbortSignal,
       response = await fetch(request, { signal: AbortSignal.any([signal, request.signal]), redirect: "error" });
       fetchedAt = new Date().toISOString();
       status = response.status;
-      onStatus?.(status);
+      onStatus?.(status, status === 429 ? await modelRetryDelay(response) : 0);
     } catch {
       const reason = signal.aborted ? "cancelled" : "provider request failed";
       await recordFailure({ kind: "http", method: "POST", url: address, fetchedAt, promptHash, status, reason, retry: false });
@@ -171,12 +171,29 @@ export function checkedProviderFetch(origin: string, signal: AbortSignal,
 
 function retryAfterMs(value: string | null): number {
   if (!value) return 0;
-  if (/^\d+$/.test(value)) {
+  if (/^\d+(?:\.\d+)?$/.test(value)) {
     const delay = Number(value) * 1_000;
     return Number.isFinite(delay) ? delay : 0;
   }
   const date = Date.parse(value);
   return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
+}
+
+async function modelRetryDelay(response: Response): Promise<number> {
+  const headerMs = Number(response.headers.get("retry-after-ms") ?? 0);
+  const headerDelay = Math.max(retryAfterMs(response.headers.get("retry-after")), Number.isFinite(headerMs) ? headerMs : 0);
+  // Some providers include a retry delay in JSON when they omit Retry-After.
+  if (headerDelay > 0) return headerDelay;
+  const body = await response.clone().json().catch(() => undefined) as { error?: { details?: unknown } } | undefined;
+  if (!Array.isArray(body?.error?.details)) return 0;
+  const delays = body.error.details.map(detail => {
+    if (!detail || typeof detail !== "object" || typeof detail["@type"] !== "string" ||
+      !detail["@type"].endsWith("google.rpc.RetryInfo") || typeof detail.retryDelay !== "string") return 0;
+    const matched = /^(\d+(?:\.\d+)?)s$/.exec(detail.retryDelay);
+    const milliseconds = matched ? Number(matched[1]) * 1_000 : 0;
+    return Number.isFinite(milliseconds) ? milliseconds : 0;
+  });
+  return Math.max(0, ...delays);
 }
 
 async function recordFailure(fields: Omit<Extract<HttpEntry, { outcome: "failure" }>, "outcome">): Promise<void> {

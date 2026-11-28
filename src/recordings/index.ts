@@ -27,7 +27,8 @@ const modelEntry = z.discriminatedUnion("outcome", [
 const manifestSchema = z.object({ version: z.literal(1), id: runIdSchema, startedAt: z.iso.datetime(),
   traceFile: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\.jsonl$/), keenablePublic: z.boolean(), model: model.optional(),
   startupError: z.string().optional(), entries: z.array(z.union([httpEntry, modelEntry])),
-  trap: z.object({ modelIssue: z.string().optional(), inputs: z.array(z.object({ path: z.string(), hash: hash.nullable() })) }).optional(),
+  trap: z.object({ rulesVersion: z.number().int().optional(), modelIssue: z.string().optional(),
+    inputs: z.array(z.object({ path: z.string(), hash: hash.nullable() })) }).optional(),
 });
 
 export type HttpEntry = z.infer<typeof httpEntry>;

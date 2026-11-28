@@ -75,20 +75,25 @@ export function lintCsv(text: string): string[] {
   if (delimiter !== ",") report(first + 1, `different delimiter (${describeDelimiter(delimiter)}, expected comma)`);
   if (headerRow.open || headerRow.malformed) report(first + 1, "unbalanced quotes in header");
   const data: Row[] = [];
-  const idRows: Row[] = [];
+  const idRows: (Row & { malformed?: boolean })[] = [];
   const totals: Row[] = [];
   for (let index = first + 1; index < lines.length; index++) {
     if (!lines[index].trim()) continue;
     const line = index + 1;
     let text = lines[index];
     let parsed = splitRow(text, delimiter);
-    while (parsed.open && index + 1 < lines.length) {
-      const next = splitRow(lines[index + 1], delimiter);
+    let candidate = text;
+    for (let nextIndex = index + 1; parsed.open && nextIndex < lines.length; nextIndex++) {
+      const next = splitRow(lines[nextIndex], delimiter);
       if (!next.open && !next.malformed && next.fields.length === header.length) break;
-      const combined = splitRow(text + "\n" + lines[index + 1], delimiter);
+      candidate += "\n" + lines[nextIndex];
+      const combined = splitRow(candidate, delimiter);
       if (combined.malformed || (!combined.open && combined.fields.length !== header.length)) break;
-      text += "\n" + lines[++index];
-      parsed = combined;
+      if (!combined.open) {
+        text = candidate;
+        index = nextIndex;
+        parsed = combined;
+      }
     }
     const malformed = parsed.open || parsed.malformed || parsed.fields.length !== header.length;
     if (parsed.open || parsed.malformed) report(line, "unbalanced quotes");
@@ -105,7 +110,7 @@ export function lintCsv(text: string): string[] {
         parsed = splitRow(text, alternative);
       }
     }
-    if (malformed && !totalLabel.test(parsed.fields[0])) idRows.push({ fields: parsed.fields.slice(0, 1), line });
+    if (malformed && !totalLabel.test(parsed.fields[0])) idRows.push({ fields: parsed.fields.slice(0, 1), line, malformed });
     if (parsed.open || parsed.malformed) {
       for (const issue of calendarProblems(text)) report(line, issue);
       continue;
@@ -121,18 +126,22 @@ export function lintCsv(text: string): string[] {
   for (const [index, name] of names.entries()) {
     if (!duplicateIdField.test(name)) continue;
     const firstLines = new Map<string, number>();
+    const regularIds = new Set<string>();
     const duplicates: { line: number; value: string; earlier: number }[] = [];
     let populated = 0;
-    for (const { fields, line } of idRows) {
+    for (const { fields, line, malformed } of idRows) {
       const value = fields[index]?.trim();
       if (!value) continue;
-      populated++;
       const key = value.toLowerCase();
+      if (!malformed) {
+        populated++;
+        regularIds.add(key);
+      }
       const earlier = firstLines.get(key);
       if (earlier === undefined) firstLines.set(key, line);
       else duplicates.push({ line, value, earlier });
     }
-    if (duplicates.length * 10 < populated) {
+    if ((populated - regularIds.size) * 10 < populated || (populated === 0 && index === 0)) {
       for (const { line, value, earlier } of duplicates) {
         report(line, `duplicate ID ${value} in ${header[index]} (first at line ${earlier})`);
       }

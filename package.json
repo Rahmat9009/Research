@@ -9,6 +9,9 @@
   "scripts": {
     "agent": "node --import tsx src/agent/run.ts",
     "agent:replay": "node --import tsx src/agent/run.ts --replay",
+    "approve": "tsx src/agent/approve.ts",
+    "reset": "tsx src/workspace/reset.ts",
+    "schedule": "node --import tsx src/agent/schedule.ts",
     "monitor": "tsx src/monitor/server.ts",
     "stop": "tsx src/agent/stop.ts",
     "export": "tsx src/export/cli.ts",

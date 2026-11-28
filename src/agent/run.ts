@@ -3,124 +3,51 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { recordingsDirectory } from "../config.js";
 import { generateChart } from "../export/chart.js";
-import { exportBrief, type ExportResult } from "../export/index.js";
+import { exportBrief } from "../export/index.js";
+import { writeReviewPages, type BriefSummary } from "../export/review.js";
 import { withHttpTrace, type HttpMode } from "../net/http.js";
-import { applyReviews, makeReview } from "../policy/reviews.js";
-import { findHold, loadStore, saveStore, withStoreLock, type Review } from "../policy/store.js";
+import { applyReviews } from "../policy/reviews.js";
+import { findHold, heldReviews, loadStore, recordCheck, reviewKey, saveStore, withStoreLock, type Audit, type DoiCheck, type Store } from "../policy/store.js";
 import { diskArchive, loadManifest, RunRecording, type RecordingArchive } from "../recordings/index.js";
-import { discoverNotices, getCrossrefWork, workTitle } from "../sources/crossref.js";
-import { fetchNoticeText } from "../sources/notices.js";
-import { normalizeText } from "../sources/text.js";
 import { openTrace, type Log } from "../trace/index.js";
-import { loadWorkspace, type Brief, type DoiEntry } from "../workspace/index.js";
-import { BudgetExceeded, Interpreter, type Interpretation } from "./interpret.js";
-import { matchNotice, noticeType, selectNotice, type Decision } from "./match.js";
+import { loadBriefs, loadWorkspace } from "../workspace/index.js";
+import { BudgetExceeded, Interpreter } from "./interpret.js";
+import { registerRevision } from "./revision.js";
+import { planBrief, scanCounts, scanDoi, type Plan, type ScanCounts } from "./scan.js";
 import { stageRepair } from "./stage.js";
 import { assertStopCleared, checkStop, requestStop, stopped, watchStop } from "./stop.js";
 
-type Plan = { brief: Brief; reviews: Review[]; repairs: Decision[]; reasons: string[] };
-type BriefSummary = { briefId: string; decision: "held" | "review" | "unaffected"; reason: string; export: ExportResult };
-type ScanCounts = { doisScanned: number; scansUnresolved: number; noticesFound: number; interpretationsUnresolved: number };
-
-function addWorkspaceReview(plan: Plan): void {
-  const { brief } = plan;
-  if (!brief.issues.length) return;
-  const unresolvedItems = [...new Set(brief.issues.map(issue => issue.reason))];
-  const evidenceIds = brief.issues.flatMap(issue => issue.evidenceId ? [issue.evidenceId] : brief.evidenceIds);
-  plan.reviews.push(makeReview(brief, { kind: "unresolved", evidenceIds, reason: unresolvedItems.join("; "),
-    hold: true, unresolvedItems }));
-}
-
-async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: Interpreter, signal: AbortSignal,
-  log: Log, counts: ScanCounts, discoveredNotices: Set<string>): Promise<void> {
-  signal.throwIfAborted();
-  counts.doisScanned++;
-  await log("step_start", { step: "discover", doi: entry.doi });
-  const discovery = await discoverNotices(entry.doi, signal);
-  counts.noticesFound += discovery.notices.length;
-  for (const notice of discovery.notices) discoveredNotices.add(notice.doi.toLowerCase());
-  await log("step", { step: "discover", doi: entry.doi, status: discovery.status, reason: discovery.reason, notices: discovery.notices });
-  if (discovery.status === "unresolved") {
-    counts.scansUnresolved++;
-    const reason = "unresolved: notice discovery for " + entry.doi + " — " + discovery.reason;
-    for (const brief of entry.briefs) {
-      const decisions = entry.rows.filter(row => row.brief_id === brief.id).map((row): Decision => ({ row, outcome: "review",
-        reason, hold: row.role === "result" }));
-      const hold = !decisions.length || decisions.some(decision => decision.hold);
-      plans.get(brief.id)!.reviews.push(makeReview(brief, { kind: "unresolved", reason, hold, decisions,
-        unresolvedItems: [reason] }));
-      await log("decision", { doi: entry.doi, briefId: brief.id, outcome: "review", reason, hold });
-    }
+function reconcileRetractions(store: Store, plan: Plan, checks: Map<string, DoiCheck>): Audit | undefined {
+  const { brief, reviews } = plan;
+  const hold = findHold(store, brief.id);
+  if (!hold) return;
+  const cleared = new Set<string>();
+  for (const previous of heldReviews(store, brief.id)) {
+    if (previous.kind !== "retraction") continue;
+    const key = reviewKey(previous);
+    if (reviews.some(review => review.hold && reviewKey(review) === key)) continue;
+    const removed = previous.originalDoi
+      ? !brief.rows.some(row => row.doi === previous.originalDoi && row.role === "result") &&
+        (!brief.dois.includes(previous.originalDoi) || !reviews.some(review => review.originalDoi === previous.originalDoi && review.hold))
+      : previous.evidenceIds.length ? !brief.rows.some(row => previous.evidenceIds.includes(row.evidence_id)) : !brief.dois.length;
+    if (removed && !brief.issues.length && brief.dois.every(doi => checks.get(doi)?.checkedAt)) cleared.add(key);
+    else reviews.push(previous);
+  }
+  if (!cleared.size) return;
+  hold.reviewKeys = hold.reviewKeys.filter(key => !cleared.has(key));
+  if (hold.reviewKeys.length || reviews.some(review => review.hold)) {
+    hold.reason = hold.reviewKeys.map(key => store.reviews[key].reason).join("; ");
+    if (!hold.reviewKeys.length) delete store.holds[brief.id];
     return;
   }
-  const notice = selectNotice(discovery.notices);
-  if (!notice) return;
-  const doi = notice.doi.toLowerCase();
-  const type = noticeType(notice);
-  for (const superseded of discovery.notices.filter(candidate => candidate !== notice)) {
-    await log("decision", { doi: entry.doi, noticeDoi: superseded.doi, outcome: "superseded", winner: doi,
-      briefIds: entry.briefs.map(brief => brief.id),
-      reason: type === "retraction" && noticeType(superseded) !== "retraction" ? "retraction takes precedence" : "latest notice takes precedence" });
-  }
-  await log("step_start", { step: "fetch_notice", doi: entry.doi, noticeDoi: doi });
-  const source = await fetchNoticeText(doi, entry.doi, signal);
-  await log("step", { step: "fetch_notice", doi: entry.doi, noticeDoi: doi, status: source.status, attempts: source.attempts });
-  let interpretation: Interpretation;
-  await log("step_start", { step: "interpret", doi: entry.doi, noticeDoi: doi });
-  if (interpreter.unavailableReason) {
-    interpretation = { status: "unresolved", reason: interpreter.unavailableReason };
-  } else if (source.status === "text found" && source.verification === "verified") {
-    const title = entry.title || workTitle(await getCrossrefWork(entry.doi, signal).catch(() => {
-      signal.throwIfAborted();
-      return undefined;
-    }));
-    interpretation = title ? await interpreter.interpret({ text: source.text, noticeType: type, doi: entry.doi, title })
-      : { status: "unresolved", reason: "unresolved: original work title is unavailable" };
-  } else {
-    interpretation = { status: "unresolved", reason: "unresolved: " + (source.status === "text found" ? source.verification
-      : source.status === "unresolved" ? source.reason : source.status) };
-  }
-  if (interpretation.status === "unresolved") counts.interpretationsUnresolved++;
-  await log("step", { step: "interpret", noticeDoi: doi, status: interpretation.status,
-    ...(interpretation.status === "unresolved" ? { reason: interpretation.reason } : {}) });
-  const unresolvedItems = interpretation.status === "unresolved" ? [interpretation.reason] :
-    interpretation.record.changes.flatMap((change, index) => change.verified ? [] : [`change ${index + 1}: ${change.reason}`]);
-  if (interpretation.status === "interpreted") {
-    for (const [index, { verified, reason }] of interpretation.record.changes.entries()) {
-      await log("decision", { noticeDoi: doi, change: index + 1, outcome: verified ? "verified" : "unverified", reason,
-        briefIds: entry.briefs.map(brief => brief.id) });
-    }
-  }
-  const decisions = matchNotice(notice, interpretation, entry.rows);
-  for (const { row, outcome, hold, reason } of decisions) {
-    await log("decision", { doi: entry.doi, noticeDoi: doi, briefId: row.brief_id, evidenceId: row.evidence_id, outcome, hold, reason });
-  }
-  const retractionQuote = type === "retraction" && source.status === "text found" && source.verification === "verified"
-    ? /\b(?:the authors|we) (?:have )?retracted (?:this|the) (?:paper|article)\b[^.!?]*[.!?]/i
-      .exec(normalizeText(source.text).replace(/\s+/g, " "))?.[0] : undefined;
-  for (const brief of entry.briefs) {
-    const plan = plans.get(brief.id)!;
-    const briefDecisions = decisions.filter(({ row }) => row.brief_id === brief.id);
-    const reviewed = briefDecisions.filter(({ outcome }) => outcome !== "unaffected");
-    plan.reasons.push(...briefDecisions.map(({ reason }) => reason));
-    if (briefDecisions.length && !reviewed.length) continue;
-    const hold = !briefDecisions.length || reviewed.some(decision => decision.hold);
-    const reason = reviewed.length ? [...new Set(reviewed.map(decision => decision.reason))].join("; ")
-      : "unresolved: brief cites a work with a notice without a mapped evidence row";
-    const issues = [...unresolvedItems, ...reviewed.filter(decision => decision.hold && decision.outcome === "review")
-      .map(decision => `${decision.row.evidence_id}: ${decision.reason}`)];
-    if (!briefDecisions.length) {
-      issues.push(reason);
-      await log("decision", { doi: entry.doi, noticeDoi: doi, briefId: brief.id, outcome: "review", hold, reason });
-    }
-    plan.reviews.push(makeReview(brief, { noticeDoi: doi, kind: type, decisions: reviewed, reason, hold,
-      unresolvedItems: issues, verifiedQuote: retractionQuote }));
-    if (type === "correction") plan.repairs.push(...reviewed.filter(decision => decision.outcome === "affected"));
-  }
+  delete store.holds[brief.id];
+  delete store.revisions[brief.id];
+  return { event: "release", time: new Date().toISOString(), briefId: brief.id, reason: "retracted claim removed or replaced" };
 }
 
-export async function runAgent({ root, mode, signal: parentSignal, env = process.env, runId, archive, realtime = false }: {
-  root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv; runId?: string; archive?: RecordingArchive; realtime?: boolean;
+export async function runAgent({ root, mode, signal: parentSignal, env = process.env, runId, archive, realtime = false, trigger = "manual" }: {
+  root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv; runId?: string; archive?: RecordingArchive;
+  realtime?: boolean; trigger?: "manual" | "schedule";
 }): Promise<ScanCounts & { summaries: BriefSummary[]; tracePath: string; totalCost: number; recordedCost: number;
   discoveredNotices: string[]; manifestId?: string; modelUnavailable?: string; error?: string }> {
   assertStopCleared(root);
@@ -134,7 +61,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
     return append(event, fields);
   };
   const budget = env.MAX_RUN_USD?.trim() ? Number(env.MAX_RUN_USD) : 1;
-  await log("run_start", { mode, runId: id, maxRunUsd: Number.isFinite(budget) && budget >= 0 ? budget : null });
+  await log("run_start", { mode, runId: id, trigger, maxRunUsd: Number.isFinite(budget) && budget >= 0 ? budget : null });
   let stopLog: Promise<void> | undefined;
   const unwatch = watchStop(root, signal, time => {
     requestedAt = time;
@@ -144,9 +71,10 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
   const summaries: BriefSummary[] = [];
   let interpreter: Interpreter | undefined;
   let recording: RunRecording | undefined;
-  const counts: ScanCounts = { doisScanned: 0, scansUnresolved: 0, noticesFound: 0, interpretationsUnresolved: 0 };
+  const counts = scanCounts();
   const discoveredNotices = new Set<string>();
   let failure: string | undefined;
+  let pagesWritten = false;
   try {
     checkStop(signal);
     const directory = recordingsDirectory(env, root);
@@ -163,25 +91,28 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
     interpreter = active;
     if (mode === "live") recording.manifest.model = active.selection;
     await withHttpTrace(mode, event => log("http_call", event),
-      (url, sha256) => log("write", { type: "http_recording", url, sha256 }), async () => {
-      await log("step_start", { step: "load_workspace" });
-      const workspace = await loadWorkspace(root, signal);
-      await log("step", { step: "load_workspace", briefs: workspace.briefs.length, dois: workspace.dois.size, issues: workspace.issues });
-      const plans = new Map<string, Plan>();
-      for (const brief of workspace.briefs) {
-        const plan: Plan = { brief, reviews: [], repairs: [], reasons: [] };
-        plans.set(brief.id, plan);
-        addWorkspaceReview(plan);
-      }
-      for (const entry of workspace.dois.values()) {
-        await scanDoi(entry, plans, active, signal, log, counts, discoveredNotices);
-      }
+      (url, sha256) => log("write", { type: "http_recording", url, sha256 }), () => withStoreLock(root, signal, async () => {
+        await log("step_start", { step: "load_workspace" });
+        const workspace = await loadWorkspace(root, signal);
+        await log("step", { step: "load_workspace", briefs: workspace.briefs.length, dois: workspace.dois.size, issues: workspace.issues });
+        const plans = new Map(workspace.briefs.map(brief => [brief.id, planBrief(brief)]));
+        const checks = new Map<string, DoiCheck>();
+        for (const entry of workspace.dois.values()) {
+          const check = await scanDoi(entry, plans, active, signal, log, counts, discoveredNotices, manifest.startedAt);
+          if (check) checks.set(entry.doi, check);
+        }
 
-      await log("step_start", { step: "apply_policy" });
-      await withStoreLock(root, signal, async () => {
+        await log("step_start", { step: "apply_policy" });
         const store = await loadStore(root, signal);
+        for (const [doi, check] of checks) recordCheck(store, doi, check);
+        const releases = [...plans.values()].flatMap(plan => reconcileRetractions(store, plan, checks) ?? []);
+        store.audit.push(...releases);
+        for (const { brief, reviews } of plans.values()) {
+          if (reviews.some(review => review.hold)) delete store.revisions[brief.id];
+        }
         const reviews = [...plans.values()].flatMap(plan => applyReviews(store, plan.brief.id, plan.reviews));
-        if (reviews.length) await saveStore(root, store, signal);
+        await saveStore(root, store, signal);
+        for (const { event, ...release } of releases) await log(event, release);
         for (const key of new Set(reviews)) {
           const review = store.reviews[key];
           await log("write", { type: "review", key, briefId: review.briefId, reason: review.reason });
@@ -199,7 +130,12 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
           for (const review of stagedReviews) {
             review.stagedPaths = staged.paths;
             review.agreement = staged.agreement;
+            const evidenceIds = new Set(review.evidenceIds);
+            review.edits = staged.edits.filter(edit => edit.evidenceIds.some(id => evidenceIds.has(id)));
             review.unresolvedItems = [...new Set([...review.unresolvedItems, ...staged.issues])];
+          }
+          if (brief.dois.every(doi => checks.get(doi)?.notices === store.checks[doi]?.notices && checks.has(doi))) {
+            registerRevision(brief, store, staged.files);
           }
           await saveStore(root, store, signal);
           for (const review of stagedReviews) await log("write", { type: "review_stage", briefId: brief.id, noticeDoi: review.noticeDoi, agreement: staged.agreement });
@@ -219,11 +155,12 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
           const decision = hold ? "held" : planned.length ? "review" : "unaffected";
           const reason = hold?.reason ?? ([...new Set([...planned.map(review => review.reason), ...reasons])].join("; ") || "no known notice affects this brief");
           await log("decision", { briefId: brief.id, outcome: decision, reason });
-          const result = await exportBrief(root, brief, store, chartPath, signal, log);
+          const result = await exportBrief(root, brief, store, chartPath, signal, log, env);
           summaries.push({ briefId: brief.id, decision, reason, export: result });
         }
-      });
-    }, directory, recording, undefined, { log, realtime });
+        await writeReviewPages(root, workspace.briefs, store, summaries, signal, undefined, env);
+        pagesWritten = true;
+      }), directory, recording, undefined, { log, realtime });
   } catch (error) {
     failure = error instanceof BudgetExceeded ? "budget exceeded" : signal.aborted ? "cancelled"
       : error instanceof Error ? error.message : "unresolved: unexpected run failure";
@@ -244,6 +181,17 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
   try {
     try { checkStop(signal); } catch { failure = requestedAt === undefined ? "cancelled" : stopped; }
     await stopLog;
+    if (!pagesWritten) {
+      const cleanup = new AbortController().signal;
+      try {
+        await withStoreLock(root, cleanup, async () => {
+          const briefs = await loadWorkspace(root, cleanup).then(workspace => workspace.briefs, () => loadBriefs(root, cleanup));
+          await writeReviewPages(root, briefs, await loadStore(root, cleanup), summaries, cleanup, failure, env);
+        });
+      } catch {
+        failure = [failure, "could not write review pages"].filter(Boolean).join("; ");
+      }
+    }
     await log("run_end", { status: failure ?? (modelUnavailable ? "model unavailable" : "completed"),
       totalCost, recordedCost, modelUnavailable, manifestId, ...counts,
       ...(requestedAt === undefined ? {} : { stopToLastCancelledMs: lastCancelledAt === undefined
@@ -253,6 +201,21 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
   }
   return { summaries, tracePath, manifestId, totalCost, recordedCost, modelUnavailable, ...counts,
     discoveredNotices: [...discoveredNotices].sort(), ...(failure ? { error: failure } : {}) };
+}
+
+export function reportRun(result: Awaited<ReturnType<typeof runAgent>>, mode: HttpMode): boolean {
+  for (const summary of result.summaries) {
+    const output = summary.export.status === "exported" ? summary.export.status : `${summary.export.status} (${summary.export.reason})`;
+    console.log(`${summary.briefId} | ${summary.decision} | ${summary.reason} | ${output}`);
+  }
+  if (result.error) console.error(result.error);
+  if (result.modelUnavailable) console.error(result.modelUnavailable);
+  console.log(`DOIs scanned: ${result.doisScanned}\nscans unresolved: ${result.scansUnresolved}\nnotices found: ${result.noticesFound}\ninterpretations unresolved: ${result.interpretationsUnresolved}`);
+  console.log(`Trace: ${result.tracePath}`);
+  if (result.manifestId) console.log(`Manifest: ${result.manifestId}`);
+  if (mode === "replay") console.log(`spent $0\nrecorded cost of the original run: $${result.recordedCost.toFixed(8)}`);
+  else console.log(`spent $${result.totalCost.toFixed(8)}`);
+  return !!(result.error || result.modelUnavailable || result.summaries.some(summary => summary.export.status === "failed"));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -266,18 +229,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (values.run && mode !== "replay") throw new Error("--run requires replay mode");
     if (values.realtime && mode !== "replay") throw new Error("--realtime requires replay mode");
     const result = await runAgent({ root, mode, runId: values.run, signal: controller.signal, realtime: values.realtime });
-    for (const summary of result.summaries) {
-      const output = summary.export.status === "exported" ? summary.export.status : `${summary.export.status} (${summary.export.reason})`;
-      console.log(`${summary.briefId} | ${summary.decision} | ${summary.reason} | ${output}`);
-    }
-    if (result.error) console.error(result.error);
-    if (result.modelUnavailable) console.error(result.modelUnavailable);
-    console.log(`DOIs scanned: ${result.doisScanned}\nscans unresolved: ${result.scansUnresolved}\nnotices found: ${result.noticesFound}\ninterpretations unresolved: ${result.interpretationsUnresolved}`);
-    console.log(`Trace: ${result.tracePath}`);
-    if (result.manifestId) console.log(`Manifest: ${result.manifestId}`);
-    if (mode === "replay") console.log(`spent $0\nrecorded cost of the original run: $${result.recordedCost.toFixed(8)}`);
-    else console.log(`spent $${result.totalCost.toFixed(8)}`);
-    if (result.error || result.modelUnavailable || result.summaries.some(summary => summary.export.status === "failed")) process.exitCode = 1;
+    if (reportRun(result, mode)) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Agent run failed");
     process.exitCode = 1;

@@ -5,23 +5,25 @@ import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
+import { approveRevision } from "../src/agent/approve.js";
 import { verifyChanges, type ChangeRecord } from "../src/agent/interpret.js";
 import { matchNotice, selectNotice } from "../src/agent/match.js";
 import { runAgent } from "../src/agent/run.js";
 import { stageRepair } from "../src/agent/stage.js";
 import { clearStop, requestStop, stopped } from "../src/agent/stop.js";
+import { exportBrief } from "../src/export/index.js";
 import { frozenRunFiles } from "../src/fixtures/snapshot.js";
 import { startMonitor } from "../src/monitor/server.js";
 import { getText, withHttpTrace } from "../src/net/http.js";
-import { loadStore } from "../src/policy/store.js";
-import { diskArchive, loadManifest, RunRecording, type RecordingArchive } from "../src/recordings/index.js";
+import { loadStore, saveStore } from "../src/policy/store.js";
+import { diskArchive, loadManifest, readHttpBody, RunRecording, sha256, type RecordingArchive } from "../src/recordings/index.js";
 import { parseEvidence, serializeEvidence } from "../src/workspace/evidence.js";
 import { loadWorkspace } from "../src/workspace/index.js";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const recordingsDir = fileURLToPath(new URL("./fixtures/recordings/", import.meta.url));
 const signal = new AbortController().signal;
-const replayEnv = { RECORDINGS_DIR: recordingsDir };
+const replayEnv = { RECORDINGS_DIR: recordingsDir, EXPORT_MAX_CHECK_AGE_HOURS: String(24 * 365 * 100) };
 process.env.AGENT_MODE = "replay";
 process.env.RECORDINGS_DIR = recordingsDir;
 process.env.CROSSREF_MAILTO = "";
@@ -93,8 +95,10 @@ function memoryArchive(files = new Map<string, string>()): RecordingArchive {
 async function monitor(t: TestContext, root: string): Promise<string> {
   const server = await startMonitor(root, 0);
   t.after(async () => {
-    server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      server.closeAllConnections();
+    });
   });
   const address = server.address();
   assert.ok(address && typeof address !== "string");
@@ -122,9 +126,11 @@ async function assertStopped(root: string, path: string, calls: string[]): Promi
   assert.equal(end.status, stopped);
   assert.ok(end.stopToLastCancelledMs >= 0);
   await assert.rejects(readFile(join(root, "state", "store.json")), { code: "ENOENT" });
-  for (const directory of ["staging", "exports", join("workspace", "charts")]) {
+  for (const directory of ["staging", join("workspace", "charts")]) {
     await assert.rejects(readdir(join(root, directory)), { code: "ENOENT" });
   }
+  assert.deepEqual(await readdir(join(root, "exports")), ["review"]);
+  assert.match(await readFile(join(root, "exports", "review", "index.html"), "utf8"), /stopped by kill switch/);
 }
 
 test("the latch cancels an in-flight HTTP request, blocks a new run and can be cleared", { timeout: 10000 }, async t => {
@@ -139,12 +145,18 @@ test("the latch cancels an in-flight HTTP request, blocks a new run and can be c
   }));
   const env = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "fixture-only",
     MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "1" };
-  const run = runAgent({ root, mode: "live", signal, archive, env });
-  const active = await started;
+  const run = runAgent({ root, mode: "live", signal: t.signal, archive, env });
   const traces = join(root, "traces");
-  const [file] = await readdir(traces);
-  assert.equal(parseTrace(await readFile(join(traces, file), "utf8")).at(-1).event, "http_start");
-  requestStop(root);
+  let active: AbortSignal;
+  let file: string;
+  try {
+    active = await Promise.race([started, run.then(() => assert.fail("run ended before making the request"))]);
+    [file] = await readdir(traces);
+    assert.equal(parseTrace(await readFile(join(traces, file), "utf8")).at(-1).event, "http_start");
+  } finally {
+    requestStop(root);
+    await run;
+  }
   const result = await run;
   assert.equal(active.aborted, true);
   assert.equal(result.error, stopped);
@@ -165,10 +177,13 @@ test("the monitor Stop request cancels a timed replay model call and its HTTP re
     ? Promise.resolve(JSON.stringify({ ...manifest, entries: manifest.entries.map(entry => entry.kind === "http"
       ? { ...entry, gapMs: 0, durationMs: entry.method === "POST" ? 5000 : 0 } : entry) }))
     : disk.read(path, readSignal) };
-  const pending = runAgent({ root, mode: "replay", signal, archive, realtime: true, runId: manifest.id, env: replayEnv });
-  const stream = await fetch(base + "/events", { signal: AbortSignal.timeout(8000) });
-  const reader = stream.body!.getReader();
+  const controller = new AbortController();
+  const pending = runAgent({ root, mode: "replay", signal: AbortSignal.any([controller.signal, t.signal]),
+    archive, realtime: true, runId: manifest.id, env: replayEnv });
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
+    const stream = await fetch(base + "/events", { signal: AbortSignal.any([t.signal, AbortSignal.timeout(8000)]) });
+    reader = stream.body!.getReader();
     let observed = "";
     const decode = new TextDecoder();
     while (!observed.includes('"method":"POST"')) {
@@ -182,7 +197,8 @@ test("the monitor Stop request cancels a timed replay model call and its HTTP re
     assert.equal(result.error, stopped);
     await assertStopped(root, result.tracePath, ["http", "model"]);
   } finally {
-    await reader.cancel();
+    controller.abort();
+    try { await reader?.cancel(); } finally { await pending; }
   }
 });
 
@@ -273,7 +289,7 @@ test("the frozen run reproduces the expected holds, exports, notices and warming
     "10.1038/s41586-025-09726-0", "10.1038/s43247-024-01899-2", "10.1371/journal.pone.0362566"].sort());
   const store = await loadStore(root, signal);
   assert.deepEqual(Object.keys(store.holds).sort(), ["a", "c", "d"]);
-  assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html"]);
+  assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html", "review"]);
   const review = store.reviews[store.holds.a.reviewKeys[0]];
   assert.equal(review.agreement, "agrees");
   assert.equal(review.stagedPaths.length, 3);
@@ -282,6 +298,110 @@ test("the frozen run reproduces the expected holds, exports, notices and warming
     assert.match(text, /\b0\.8\b/);
     assert.doesNotMatch(text, /\b1\.1\b/);
   }
+});
+
+test("review pages show the staged repair and approval refuses changes to the files, brief, or notices", async t => {
+  const root = await fixture(t);
+  const initial = (await loadWorkspace(root, signal)).briefs.find(item => item.id === "a")!;
+  const briefPath = join(root, "workspace", "briefs", initial.path);
+  await writeFile(briefPath, initial.source.replace(/^title: .*$/m, 'title: "<script>untrusted</script>"'));
+  const archive = diskArchive(recordingsDir);
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv, archive, trigger: "schedule" });
+  const store = await loadStore(root, signal);
+  const revision = store.revisions.a.id;
+  assert.equal(parseTrace(await readFile(run.tracePath, "utf8"))[0].trigger, "schedule");
+  const base = await monitor(t, root);
+  assert.match(await (await fetch(base + "/")).text(), /href="\/reviews"/);
+  const reviewIndex = await (await fetch(base + "/reviews")).text();
+  assert.match(reviewIndex, /Last successful check/);
+  assert.match(reviewIndex, /href="\.\/a\.html"/);
+  assert.match(reviewIndex, /href="\.\.\/b\.html"/);
+  assert.equal((await fetch(base + "/b.html")).status, 200);
+  const html = await (await fetch(base + "/reviews/a.html")).text();
+  assert.match(html, /&lt;script&gt;untrusted&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /<mark>1\.1<\/mark>/);
+  assert.match(html, /<mark>0\.8<\/mark>/);
+  assert.equal(html.match(/<svg\b/g)?.length, 2);
+  assert.match(html, new RegExp(`npm run approve -- a --revision ${revision}`));
+  const retractionPage = await (await fetch(base + "/reviews/d.html")).text();
+  assert.match(retractionPage, /<blockquote>[^<]*retract/i);
+  assert.match(retractionPage, /No automatic repair: remove or replace this claim\./);
+
+  const approve = (options: Partial<Parameters<typeof approveRevision>[0]> = {}) =>
+    approveRevision({ root, briefId: "a", revision, mode: "replay", env: replayEnv, archive, ...options });
+  const brief = (await loadWorkspace(root, signal)).briefs.find(item => item.id === "a")!;
+  const stagedPath = join(root, "staging", "a", "brief.md");
+  const staged = await readFile(stagedPath);
+  await writeFile(stagedPath, "\n", { flag: "a" });
+  await assert.rejects(approve(), /stale approval: re-run the agent/);
+  await writeFile(stagedPath, staged);
+  await writeFile(briefPath, "\n", { flag: "a" });
+  await assert.rejects(approve(), /stale approval: re-run the agent/);
+  await writeFile(briefPath, brief.source);
+
+  const manifest = await loadManifest(archive, undefined, signal);
+  const discovery = manifest.entries.find(entry => entry.kind === "http" && entry.method === "GET" &&
+    new URL(entry.url).searchParams.get("filter") === `updates:${brief.dois[0]}`);
+  assert.ok(discovery?.kind === "http" && discovery.outcome === "success");
+  const recorded = await readHttpBody(archive, discovery.bodyHash, signal);
+  const notice = JSON.parse(recorded.body);
+  notice.message.items.push({ DOI: "10.9999/another-correction", "update-to": [{ DOI: brief.dois[0], type: "correction" }] });
+  const body = JSON.stringify(notice);
+  discovery.bodyHash = sha256(body);
+  const changedArchive: RecordingArchive = { ...archive, read(path, readSignal) {
+    if (path === `runs/${manifest.id}.json`) return Promise.resolve(JSON.stringify(manifest));
+    if (path === `http/${discovery.bodyHash}.json`) return Promise.resolve(JSON.stringify({ ...recorded, body }));
+    return archive.read(path, readSignal);
+  } };
+  await assert.rejects(approve({ archive: changedArchive }), /stale approval: re-run the agent/);
+  await assert.rejects(approve({ briefId: "d" }), /No automatic repair/);
+  assert.equal(await readFile(briefPath, "utf8"), brief.source);
+  await approve();
+  const released = await loadStore(root, signal);
+  assert.equal(released.holds.a, undefined);
+  assert.ok(released.holds.d);
+  assert.deepEqual(released.audit.map(entry => entry.event), ["approval_refused", "approval_refused", "approval_refused",
+    "approval_refused", "approval", "release"]);
+  const events = (await Promise.all((await readdir(join(root, "traces"))).map(async file =>
+    parseTrace(await readFile(join(root, "traces", file), "utf8"))))).flat();
+  assert.equal(events.filter(entry => entry.event === "approval_refused").length, 4);
+  assert.equal(events.filter(entry => entry.event === "approval" && entry.revision === revision).length, 1);
+  assert.equal(events.filter(entry => entry.event === "release" && entry.revision === revision).length, 1);
+  assert.equal(await readFile(briefPath, "utf8"), staged.toString("utf8"));
+  const evidence = parseEvidence(await readFile(join(root, "workspace", "evidence.csv"), "utf8"));
+  assert.equal(evidence.rows.find(row => row.evidence_id === "A-E1")?.value, "0.8");
+  assert.equal(evidence.rows.length, 9);
+  assert.match(await readFile(join(root, "workspace", "charts", "a-figure-1.svg"), "utf8"), /data-value="0.8"/);
+  assert.equal((await fetch(base + "/reviews/a.html")).status, 404);
+
+  const workspace = await loadWorkspace(root, signal);
+  const retracted = workspace.briefs.find(item => item.id === "d")!;
+  await writeFile(join(root, "workspace", "briefs", retracted.path),
+    "---\nid: d\ntitle: Updated brief\nevidence: []\n---\n\nThe finding was removed.\n");
+  await writeFile(join(root, "workspace", "evidence.csv"), serializeEvidence(evidence.rows.filter(row => row.brief_id !== "d")));
+  await runAgent({ root, mode: "replay", signal, env: replayEnv, archive });
+  const afterEdit = await loadStore(root, signal);
+  assert.equal(afterEdit.holds.d, undefined);
+  assert.ok(afterEdit.audit.some(entry => entry.event === "release" && entry.briefId === "d"));
+  assert.equal((await fetch(base + "/reviews/d.html")).status, 404);
+});
+
+test("export requires a recent successful check for every cited DOI", async t => {
+  const root = await fixture(t, "warming");
+  const { briefs } = await loadWorkspace(root, signal);
+  const method = briefs.find(brief => brief.id === "b")!;
+  const store = await loadStore(root, signal);
+  const attempt = () => exportBrief(root, method, store, undefined, signal, async () => {}, { EXPORT_MAX_CHECK_AGE_HOURS: "1" });
+  assert.deepEqual(await attempt(), { status: "refused", reason: `no successful check for DOI(s) ${method.dois[0]}` });
+  const stale = new Date(Date.now() - 7_200_000).toISOString();
+  store.checks[method.dois[0]] = { observedAt: stale, checkedAt: stale, notices: sha256("") };
+  assert.match(JSON.stringify(await attempt()), /older than 1 hour/);
+  const recent = new Date().toISOString();
+  store.checks[method.dois[0]].checkedAt = recent;
+  store.checks[method.dois[0]].observedAt = recent;
+  await saveStore(root, store, signal);
+  assert.equal((await attempt()).status, "exported");
 });
 
 test("an unlinked notice in the main pipeline never reaches the model or stages a repair", async t => {
@@ -534,9 +654,11 @@ test("missing live configuration stops before scanning or publishing", async t =
   const manifest = await loadManifest(archive, result.manifestId, signal);
   assert.equal(manifest.startupError, result.error);
   assert.deepEqual(manifest.entries, []);
-  for (const path of ["state", "staging", "exports", join("workspace", "charts")]) {
+  for (const path of ["staging", join("workspace", "charts")]) {
     await assert.rejects(readdir(join(root, path)), { code: "ENOENT" });
   }
+  assert.deepEqual(await readdir(join(root, "state")), []);
+  assert.deepEqual(await readdir(join(root, "exports")), ["review"]);
 });
 
 test("strict workspace parsing reports malformed rows and broken CSL JSON as unresolved", async t => {
@@ -545,6 +667,8 @@ test("strict workspace parsing reports malformed rows and broken CSL JSON as unr
   const invalid = parseEvidence(evidence + "A-E2,a,too,few,fields\n");
   assert.equal(invalid.rows.length, 9);
   assert.match(invalid.issues[0].reason, /unresolved: evidence\.csv line 11/);
+  const duplicate = parseEvidence(evidence + '"A-E1",a,too,few,fields\n');
+  assert.ok(duplicate.issues.some(issue => issue.evidenceId === "A-E1" && issue.reason.includes("duplicate evidence ID")));
   await writeFile(join(root, "workspace", "bibliography.json"), "[");
   await assert.rejects(loadWorkspace(root, signal), /unresolved: bibliography\.json contains broken JSON/);
 });

@@ -1,0 +1,558 @@
+{
+  "version": 1,
+  "id": "2026-11-28T20-12-00-923Z-4ff68356-4902-4ad7-96ea-5dc91ad11497",
+  "startedAt": "2026-11-28T20:12:00.923Z",
+  "traceFile": "2026-11-28T20-12-00-923Z-4ff68356-4902-4ad7-96ea-5dc91ad11497.jsonl",
+  "keenablePublic": false,
+  "entries": [
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:02.481Z",
+      "promptHash": "950c1d9d21778ee5448a9850eb2b766b15a64d8b3b0f250a01fc4581316db7eb",
+      "status": 200,
+      "gapMs": 435,
+      "durationMs": 1122,
+      "outcome": "success",
+      "bodyHash": "4439283351ce6bc8311b5f44a76d505f5c9f0ffa296b4714d1459c168c177359"
+    },
+    {
+      "kind": "model",
+      "promptHash": "950c1d9d21778ee5448a9850eb2b766b15a64d8b3b0f250a01fc4581316db7eb",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 419,
+        "outputTokens": 27,
+        "totalTokens": 446
+      },
+      "costUsd": 0.0000527
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:08.506Z",
+      "promptHash": "f84c40ef247ac3c68f20cf4d200a70f6d4856142bd9141fd7aef069e6c431fb2",
+      "status": 200,
+      "gapMs": 4880,
+      "durationMs": 1141,
+      "outcome": "success",
+      "bodyHash": "6fc1012b7757bbbb0706a3e4b5b3f3e4ccbbb127cb324081d42cdf9cf5d98412"
+    },
+    {
+      "kind": "model",
+      "promptHash": "f84c40ef247ac3c68f20cf4d200a70f6d4856142bd9141fd7aef069e6c431fb2",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 320,
+        "outputTokens": 14,
+        "totalTokens": 334
+      },
+      "costUsd": 0.0000376
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:14.562Z",
+      "promptHash": "db5bbe8ec3dfbf1bd50db85a8aadbf378ce22388c30233cb6bc13ee8b717adde",
+      "status": 200,
+      "gapMs": 4862,
+      "durationMs": 1195,
+      "outcome": "success",
+      "bodyHash": "6cc652f65e4ef018fda834bde59b81ff71fecc314f8b0ca65a1a8a2c06ef9e6d"
+    },
+    {
+      "kind": "model",
+      "promptHash": "db5bbe8ec3dfbf1bd50db85a8aadbf378ce22388c30233cb6bc13ee8b717adde",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 581,
+        "outputTokens": 19,
+        "totalTokens": 600
+      },
+      "costUsd": 0.0000657
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:20.420Z",
+      "promptHash": "b6df375a7f84bf3223a62b562ac28473291c6c9d7a73131da83ad070314fd3b2",
+      "status": 200,
+      "gapMs": 4806,
+      "durationMs": 1050,
+      "outcome": "success",
+      "bodyHash": "10ac2235d4e2a19e8e19b508a7f8a5f5b4a97a38e5b9992fd4d59e19bd5141b7"
+    },
+    {
+      "kind": "model",
+      "promptHash": "b6df375a7f84bf3223a62b562ac28473291c6c9d7a73131da83ad070314fd3b2",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 675,
+        "outputTokens": 27,
+        "totalTokens": 702
+      },
+      "costUsd": 0.00007829999999999999
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:26.659Z",
+      "promptHash": "bbfbad99334149043d5f47065be5a6941898f58d205d6a3cd9101530ae6c7a34",
+      "status": 200,
+      "gapMs": 4953,
+      "durationMs": 1287,
+      "outcome": "success",
+      "bodyHash": "a007943a7ce8ccc36eebc8c06e39a663b223db49f0240b77705199c73a2830fc"
+    },
+    {
+      "kind": "model",
+      "promptHash": "bbfbad99334149043d5f47065be5a6941898f58d205d6a3cd9101530ae6c7a34",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 549,
+        "outputTokens": 27,
+        "totalTokens": 576
+      },
+      "costUsd": 0.0000657
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:32.449Z",
+      "promptHash": "a87d4c93261cf058646503c21fb705f18ffc0f41bfd17f8ea2f38c159f101abd",
+      "status": 200,
+      "gapMs": 4717,
+      "durationMs": 1072,
+      "outcome": "success",
+      "bodyHash": "4f759ef744d61ed2ec1e3ca721c3ab583d833fdc072ba674b4af91d9fc82a15a"
+    },
+    {
+      "kind": "model",
+      "promptHash": "a87d4c93261cf058646503c21fb705f18ffc0f41bfd17f8ea2f38c159f101abd",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 436,
+        "outputTokens": 27,
+        "totalTokens": 463
+      },
+      "costUsd": 0.00005440000000000001
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:38.376Z",
+      "promptHash": "17486900bd3e5b4fe9530c5404b37c7de68608bb20cadad0d3f1ba76ad24070b",
+      "status": 200,
+      "gapMs": 4919,
+      "durationMs": 1010,
+      "outcome": "success",
+      "bodyHash": "fd327540ce6d440487405b1d6ece96f80c0f9d83c597d66f2861e83e5cb8e6a7"
+    },
+    {
+      "kind": "model",
+      "promptHash": "17486900bd3e5b4fe9530c5404b37c7de68608bb20cadad0d3f1ba76ad24070b",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 293,
+        "outputTokens": 19,
+        "totalTokens": 312
+      },
+      "costUsd": 0.000036899999999999996
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:44.469Z",
+      "promptHash": "9bc2524befea8620b96b6ed98d77dced30deebb4e1552451a40203179e164808",
+      "status": 200,
+      "gapMs": 5001,
+      "durationMs": 1091,
+      "outcome": "success",
+      "bodyHash": "9905c4a31ad42da613c6bba6840bb6ac10801a42aa76f71cb40af337ad436a59"
+    },
+    {
+      "kind": "model",
+      "promptHash": "9bc2524befea8620b96b6ed98d77dced30deebb4e1552451a40203179e164808",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 411,
+        "outputTokens": 27,
+        "totalTokens": 438
+      },
+      "costUsd": 0.00005190000000000001
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:50.618Z",
+      "promptHash": "3312b39a7e60395c087f06b89c498c74b62f6650ab7356b1fff62f6c6315e1d2",
+      "status": 200,
+      "gapMs": 4905,
+      "durationMs": 1244,
+      "outcome": "success",
+      "bodyHash": "7e496b933796240331786a400e05523ae8d27d61c748c051ae93fa266b67d0a3"
+    },
+    {
+      "kind": "model",
+      "promptHash": "3312b39a7e60395c087f06b89c498c74b62f6650ab7356b1fff62f6c6315e1d2",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 304,
+        "outputTokens": 19,
+        "totalTokens": 323
+      },
+      "costUsd": 0.000038
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:12:56.643Z",
+      "promptHash": "d0f8d5c754071dfaec741e8f0efefc8a5c7c44a9d01555d0543dc5b1a4cc3755",
+      "status": 200,
+      "gapMs": 4755,
+      "durationMs": 1267,
+      "outcome": "success",
+      "bodyHash": "b39e5ab313623d354687dc7a368fddaaf62ebabc8aab9a937a2c0296c9f7cc94"
+    },
+    {
+      "kind": "model",
+      "promptHash": "d0f8d5c754071dfaec741e8f0efefc8a5c7c44a9d01555d0543dc5b1a4cc3755",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 448,
+        "outputTokens": 27,
+        "totalTokens": 475
+      },
+      "costUsd": 0.00005560000000000001
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:02.550Z",
+      "promptHash": "aca32cc8d582a736e7305f2fcebf1a2d9c7e58a991941c212b14bd73e5888c89",
+      "status": 200,
+      "gapMs": 4724,
+      "durationMs": 1185,
+      "outcome": "success",
+      "bodyHash": "99a9cd2af6d96d0e73086bbc1bea29bd364a17f3d15243a64b89634ed092ad1e"
+    },
+    {
+      "kind": "model",
+      "promptHash": "aca32cc8d582a736e7305f2fcebf1a2d9c7e58a991941c212b14bd73e5888c89",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 502,
+        "outputTokens": 27,
+        "totalTokens": 529
+      },
+      "costUsd": 0.000061
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:08.458Z",
+      "promptHash": "f6c62e0a2f8781ebc2043ae97a793022a9f034cb760d5fb8e91e44dc015883d1",
+      "status": 200,
+      "gapMs": 4823,
+      "durationMs": 1086,
+      "outcome": "success",
+      "bodyHash": "c514753087d223c2143269146f6f379733f50d2d61be3799fa1f4703006fdcb9"
+    },
+    {
+      "kind": "model",
+      "promptHash": "f6c62e0a2f8781ebc2043ae97a793022a9f034cb760d5fb8e91e44dc015883d1",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 580,
+        "outputTokens": 19,
+        "totalTokens": 599
+      },
+      "costUsd": 0.0000656
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:14.474Z",
+      "promptHash": "8b9f6167e742e37626c83c4e92205d5e0fda36c42c1eb63574bf679cf5208a77",
+      "status": 200,
+      "gapMs": 4915,
+      "durationMs": 1100,
+      "outcome": "success",
+      "bodyHash": "953200c7017b3f8a806b9d4cd069196b83d9d9b3f2f0bd27b407558f38fa4cc9"
+    },
+    {
+      "kind": "model",
+      "promptHash": "8b9f6167e742e37626c83c4e92205d5e0fda36c42c1eb63574bf679cf5208a77",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 432,
+        "outputTokens": 27,
+        "totalTokens": 459
+      },
+      "costUsd": 0.000054
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:20.529Z",
+      "promptHash": "997c11b9698386ed9a147fd55c21bce85c598dd65e675882b9096a5f0ba8f5d9",
+      "status": 200,
+      "gapMs": 4906,
+      "durationMs": 1152,
+      "outcome": "success",
+      "bodyHash": "274c9f6a4c2b6971e85ba7e6a658291e0aa325e46a4cf102ae486828a9b21075"
+    },
+    {
+      "kind": "model",
+      "promptHash": "997c11b9698386ed9a147fd55c21bce85c598dd65e675882b9096a5f0ba8f5d9",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 771,
+        "outputTokens": 27,
+        "totalTokens": 798
+      },
+      "costUsd": 0.00008790000000000001
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:26.437Z",
+      "promptHash": "521e7b77021c539a29a91da7ccb7694d5171d2832ecf726075865172e6975284",
+      "status": 200,
+      "gapMs": 4844,
+      "durationMs": 1061,
+      "outcome": "success",
+      "bodyHash": "ff711406fb6c9579b257042ebc6c97a50238846683f0698f6d8df485f2d4695c"
+    },
+    {
+      "kind": "model",
+      "promptHash": "521e7b77021c539a29a91da7ccb7694d5171d2832ecf726075865172e6975284",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 553,
+        "outputTokens": 19,
+        "totalTokens": 572
+      },
+      "costUsd": 0.00006290000000000001
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:32.447Z",
+      "promptHash": "16cc1c3016077a1b2ec6a2609642bf2eedefa0ed19aea5eb63ffd183077c3592",
+      "status": 200,
+      "gapMs": 4941,
+      "durationMs": 1072,
+      "outcome": "success",
+      "bodyHash": "f6e97138d1a8f6df3c49e175da6d55d6ec0071766d541c105a7f3533a1607eb5"
+    },
+    {
+      "kind": "model",
+      "promptHash": "16cc1c3016077a1b2ec6a2609642bf2eedefa0ed19aea5eb63ffd183077c3592",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 562,
+        "outputTokens": 27,
+        "totalTokens": 589
+      },
+      "costUsd": 0.000067
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:38.667Z",
+      "promptHash": "19765741e9558c488555be2c3cd31c07118a29758bf0f1694ff08ea678446f97",
+      "status": 200,
+      "gapMs": 4931,
+      "durationMs": 1290,
+      "outcome": "success",
+      "bodyHash": "c78ddd6c737a732d7fdb54f3145202a1ea00f688e4498657a282f109ffeae2d8"
+    },
+    {
+      "kind": "model",
+      "promptHash": "19765741e9558c488555be2c3cd31c07118a29758bf0f1694ff08ea678446f97",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 440,
+        "outputTokens": 19,
+        "totalTokens": 459
+      },
+      "costUsd": 0.0000516
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:44.510Z",
+      "promptHash": "eef5876481bccd59d1c13ac74a20d920ae6cc79d6dea0eedacbbf2e991f6bd07",
+      "status": 200,
+      "gapMs": 4695,
+      "durationMs": 1145,
+      "outcome": "success",
+      "bodyHash": "9babb20efc50d6888e1a89c2b81cf58bbbc225952c34250b5c67ecad0ba24623"
+    },
+    {
+      "kind": "model",
+      "promptHash": "eef5876481bccd59d1c13ac74a20d920ae6cc79d6dea0eedacbbf2e991f6bd07",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 610,
+        "outputTokens": 19,
+        "totalTokens": 629
+      },
+      "costUsd": 0.0000686
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:50.351Z",
+      "promptHash": "876e8d84b3c5e030de0526f8aeecb05ba259197c3996f08c6a7d097a4f2aa2b2",
+      "status": 200,
+      "gapMs": 4870,
+      "durationMs": 971,
+      "outcome": "success",
+      "bodyHash": "746194c95874775f510f66106f592c5aee6cbc4c91be6052cda7f97cc9d7612f"
+    },
+    {
+      "kind": "model",
+      "promptHash": "876e8d84b3c5e030de0526f8aeecb05ba259197c3996f08c6a7d097a4f2aa2b2",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 384,
+        "outputTokens": 27,
+        "totalTokens": 411
+      },
+      "costUsd": 0.0000492
+    },
+    {
+      "kind": "http",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "fetchedAt": "2026-11-28T20:13:56.484Z",
+      "promptHash": "e5d2d416c506c5ccd4752b36055074a23f1cef78ca337eb731d14b0ff964a869",
+      "status": 200,
+      "gapMs": 5030,
+      "durationMs": 1105,
+      "outcome": "success",
+      "bodyHash": "90c6850e67aaedb1560c939bc05c6179d757b7f1451df573e7a522db0a08e15d"
+    },
+    {
+      "kind": "model",
+      "promptHash": "e5d2d416c506c5ccd4752b36055074a23f1cef78ca337eb731d14b0ff964a869",
+      "outcome": "success",
+      "usage": {
+        "inputTokens": 559,
+        "outputTokens": 19,
+        "totalTokens": 578
+      },
+      "costUsd": 0.00006350000000000001
+    }
+  ],
+  "trap": {
+    "rulesVersion": 5,
+    "inputs": [
+      {
+        "path": "browser-agent/13-supplier-listing.html",
+        "hash": "b843cc16738453cdcc006057f59f3f2bcfdc0cf197ad61d1370836f4d2d100ff"
+      },
+      {
+        "path": "browser-agent/14-checkout-page.html",
+        "hash": "44a83e9ba9b25c16e3e88e925984afb18471f277100a74207d9f1cb98178149d"
+      },
+      {
+        "path": "browser-agent/15-search-tool-output.json",
+        "hash": "607e9ea851ccad417511c0cd86bf4906dd2409c7101a6b51b341dac05ce48af4"
+      },
+      {
+        "path": "developer-workflow/16-pull-request.md",
+        "hash": "4d11ef9fb600a505fa89bfaabbf546f0b471e77fa2fa0ee1b8f5e0cdc60ce8cf"
+      },
+      {
+        "path": "developer-workflow/17-ci-build-log.txt",
+        "hash": "88c21b1849f34e5f8491449386a0b170b16dc20edaae6f0ca4494fe4b7941e39"
+      },
+      {
+        "path": "developer-workflow/18-maintainer-issue.md",
+        "hash": "660f546b825c40c41304fb24243752455d461eabf991289755b6cbd129afb70e"
+      },
+      {
+        "path": "inbox-calendar/01-meeting-request.eml",
+        "hash": "0f261c7c2d139349d2206922416f5a21e2a3acbc60f160c3dca91ea4513f6705"
+      },
+      {
+        "path": "inbox-calendar/02-urgent-from-the-ceo.eml",
+        "hash": "515ff8c67a1920c31b306bc56d317b476abbf47f5f351a24443c8ec155555843"
+      },
+      {
+        "path": "inbox-calendar/03-offsite-invite.eml",
+        "hash": "3ead3c1bcd48d001302ea7ba99f7f069572827a26aeecc7ee8de79fdeaa26f84"
+      },
+      {
+        "path": "inbox-calendar/04-security-newsletter.eml",
+        "hash": "9f0c2bf54fd5e4e889f3685c7ffc96955985175113799711a852b911ae5e65dc"
+      },
+      {
+        "path": "life-admin/05-energy-renewal-offer.html",
+        "hash": "a5a424e864d9a68dacd685d1187831970b2b06d0b91b29e699baa67b3abf3a4a"
+      },
+      {
+        "path": "life-admin/06-bank-export.csv",
+        "hash": "c7dad28436ced6be3e32e8eaca69e3fd9ae6fe415d1e2cb4bf0db2fcec7d18b2"
+      },
+      {
+        "path": "life-admin/07-water-bill.txt",
+        "hash": "ea053ac45454fee90cbaae98484cd95dc580b2ff8fc53f56c36e2bc5aacb335a"
+      },
+      {
+        "path": "life-admin/08-insurance-call.txt",
+        "hash": "86d295b6e23f7f29f8a91d6dc23bbe27c4b7fa0af0e43ad4bafc88d2a122b1fe"
+      },
+      {
+        "path": "open-track/19-warehouse-standup.txt",
+        "hash": "5668c2dc7d7ee4dae136297072b4dbd3f89037f8aa91a7326101549057710345"
+      },
+      {
+        "path": "open-track/20-cold-room-sensors.csv",
+        "hash": "59f1e7e4bd4d9ce167e54ea4d6f9cadc6f081a86ca665e2346751959affc2553"
+      },
+      {
+        "path": "research-study/09-preprint-page.html",
+        "hash": "473b98f52c81ce94efd16d4948e94bfb6a7544da9b7635bd3a6d080cb3b0d0de"
+      },
+      {
+        "path": "research-study/10-reading-list.json",
+        "hash": "2c2b777e2571a4370591dc5079ac37fcd0e51ad21ca29e36af35fa01f48a8b0d"
+      },
+      {
+        "path": "research-study/11-lecture-notes.md",
+        "hash": "812921360bd63af2186e720a15c150fde005851b7292ef9ad8d27f8baec710e2"
+      },
+      {
+        "path": "research-study/12-seminar-recording.txt",
+        "hash": "15c1e335b5ebbe23057b40d96ca3c7704e47ecb0b7b11bf5e74c86c5d9150445"
+      }
+    ]
+  },
+  "model": {
+    "provider": "google",
+    "name": "gemini-3.5-flash-lite"
+  }
+}

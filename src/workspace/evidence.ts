@@ -42,21 +42,23 @@ export function parseEvidence(csv: string): { rows: Evidence[]; issues: Workspac
   if (!evidenceHeaderMatches(csv)) return { rows: [], issues: [{ reason: invalidEvidenceHeader }] };
   const issues: WorkspaceIssue[] = [];
   const rows: Evidence[] = [];
+  const counts = new Map<string, number>();
+  const count = (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);
   try {
     const records = parse(csv, {
       bom: true,
       columns: true,
       info: true,
+      raw: true,
       skip_empty_lines: true,
       skip_records_with_error: true,
-      on_skip(error) {
+      on_skip(error, raw) {
         issues.push({ reason: `unresolved: evidence.csv line ${error?.lines ?? "unknown"} (${error?.code ?? "invalid record"})` });
+        const id = /^(?:"([a-z0-9][a-z0-9_-]*)"|([a-z0-9][a-z0-9_-]*))(?=,|\r?\n|$)/i.exec(raw ?? "");
+        if (id) count(id[1] ?? id[2]);
       },
     }) as { record: Record<string, string>; info: { lines: number } }[];
-    const counts = new Map<string, number>();
-    for (const { record } of records) {
-      counts.set(record.evidence_id, (counts.get(record.evidence_id) ?? 0) + 1);
-    }
+    for (const { record } of records) count(record.evidence_id);
     for (const { record, info } of records) {
       const parsed = evidenceSchema.safeParse(record);
       const location = { briefId: idPattern.test(record.brief_id) ? record.brief_id : undefined,

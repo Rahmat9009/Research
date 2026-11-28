@@ -6,14 +6,14 @@ export function noticeLink(doi: string): string {
   return "https://doi.org/" + doi.split("/").map(encodeURIComponent).join("/");
 }
 
-export function makeReview(brief: Brief, { noticeDoi = null, kind, decisions = [], reason, hold, unresolvedItems = [],
-  verifiedQuote = null, evidenceIds = [] }: { noticeDoi?: string | null; kind: string; decisions?: Decision[];
+export function makeReview(brief: Brief, { noticeDoi = null, originalDoi, kind, decisions = [], reason, hold, unresolvedItems = [],
+  verifiedQuote = null, evidenceIds = [] }: { noticeDoi?: string | null; originalDoi?: string; kind: string; decisions?: Decision[];
     reason: string; hold: boolean; unresolvedItems?: string[]; verifiedQuote?: string | null; evidenceIds?: string[] }): Review {
   return {
-    briefId: brief.id, kind, noticeDoi, link: noticeDoi ? noticeLink(noticeDoi) : null,
+    briefId: brief.id, kind, noticeDoi, ...(originalDoi ? { originalDoi } : {}), link: noticeDoi ? noticeLink(noticeDoi) : null,
     evidenceIds: [...new Set([...evidenceIds, ...decisions.map(({ row }) => row.evidence_id)])].sort(),
     reason, hold, verifiedQuote: verifiedQuote ?? decisions.find(({ change }) => change?.verified)?.change?.quote ?? null,
-    values: decisions.map(({ row, change, outcome }) => ({ evidenceId: row.evidence_id,
+    values: decisions.map(({ row, change, outcome }) => ({ evidenceId: row.evidence_id, unit: row.unit, scenario: row.scenario,
       original: row.value, proposed: outcome === "affected" && change?.verified ? change.newValue : null,
       verifiedQuote: change?.verified ? change.quote : verifiedQuote })),
     affectedOutputs: [...new Set(decisions.flatMap(({ row }) => row.used_in.split(";")))].sort(),

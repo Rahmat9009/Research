@@ -12,7 +12,7 @@ const bibliographyItem = z.object({ id: z.string().trim().min(1), title: z.strin
   DOI: z.string().trim().toLowerCase().regex(doiPattern).optional() });
 
 export type Brief = { id: string; title: string; path: string; source: string; body: string; bodyOffset: number;
-  citations: string[]; evidenceIds: string[]; rows: Evidence[]; issues: WorkspaceIssue[] };
+  citations: string[]; dois: string[]; evidenceIds: string[]; rows: Evidence[]; issues: WorkspaceIssue[] };
 export type Work = { doi: string; citekey: string; title: string };
 export type DoiEntry = Work & { citekeys: string[]; rows: Evidence[]; briefs: Brief[] };
 export type Workspace = { briefs: Brief[]; dois: Map<string, DoiEntry>; issues: WorkspaceIssue[] };
@@ -36,7 +36,7 @@ export function parseBrief(source: string, path: string): Brief {
   const keys = markdown.parse(body, {}).flatMap(token => (token.children ?? [])
     .filter(child => child.type === "text").flatMap(child => citationKeys(child.content)));
   return { id: meta.id, title: meta.title, path, source, body, bodyOffset: header[0].length,
-    citations: [...new Set(keys)], evidenceIds: meta.evidence, rows: [], issues: [] };
+    citations: [...new Set(keys)], dois: [], evidenceIds: meta.evidence, rows: [], issues: [] };
 }
 
 async function loadBibliography(path: string, signal: AbortSignal, reportAll: boolean):
@@ -71,13 +71,22 @@ Promise<{ works: Map<string, Work | undefined>; issues: WorkspaceIssue[] }> {
   return { works, issues };
 }
 
+export async function loadBriefs(root: string, signal: AbortSignal): Promise<Brief[]> {
+  const directory = join(root, "workspace", "briefs");
+  const files = await readdir(directory, { withFileTypes: true });
+  return Promise.all(files.filter(file => file.isFile() && file.name.endsWith(".md"))
+    .sort((a, b) => a.name.localeCompare(b.name)).map(async file => {
+      const source = await readFile(join(directory, file.name), { encoding: "utf8", signal });
+      return parseBrief(source, file.name);
+    }));
+}
+
 export async function loadWorkspace(root: string, signal: AbortSignal, { reportAll = false } = {}): Promise<Workspace> {
   signal.throwIfAborted();
   const folder = join(root, "workspace");
-  const briefsFolder = join(folder, "briefs");
-  const [{ works, issues: bibliographyIssues }, files, csv] = await Promise.all([
+  const [{ works, issues: bibliographyIssues }, documents, csv] = await Promise.all([
     loadBibliography(join(folder, "bibliography.json"), signal, reportAll),
-    readdir(briefsFolder, { withFileTypes: true }),
+    loadBriefs(root, signal),
     readFile(join(folder, "evidence.csv"), { encoding: "utf8", signal }),
   ]);
   const { rows, issues } = parseEvidence(csv);
@@ -92,10 +101,7 @@ export async function loadWorkspace(root: string, signal: AbortSignal, { reportA
     entry.citekeys.push(work.citekey);
     dois.set(work.doi, entry);
   }
-  for (const file of files.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!file.isFile() || !file.name.endsWith(".md")) continue;
-    const path = join(briefsFolder, file.name);
-    const brief = parseBrief(await readFile(path, { encoding: "utf8", signal }), file.name);
+  for (const brief of documents) {
     if (briefs.has(brief.id)) throw new Error("unresolved: duplicate brief ID " + brief.id);
     briefs.set(brief.id, brief);
     for (const key of brief.citations) {
@@ -104,6 +110,7 @@ export async function loadWorkspace(root: string, signal: AbortSignal, { reportA
       else {
         const entry = dois.get(work.doi)!;
         if (!entry.briefs.includes(brief)) entry.briefs.push(brief);
+        if (!brief.dois.includes(work.doi)) brief.dois.push(work.doi);
       }
     }
   }

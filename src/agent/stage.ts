@@ -2,19 +2,22 @@ import { readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import MarkdownIt from "markdown-it";
 import { chartFilename, renderChart } from "../export/chart.js";
+import type { BriefEdit } from "../policy/store.js";
 import type { Log } from "../trace/index.js";
 import { numericValue, parseEvidence, serializeEvidence, uses, type Evidence } from "../workspace/evidence.js";
 import { atomicWrite } from "../workspace/files.js";
 import { citationKeys, parseBrief, type Brief } from "../workspace/index.js";
 import { valueMatches } from "./interpret.js";
 import { overlap, tokens, type Decision } from "./match.js";
+import type { StagedFiles } from "./revision.js";
 
 const markdown = new MarkdownIt();
 type Span = { start: number; end: number };
 type Patch = { row: Evidence; value: string };
-type Located = Span & { rank: number };
+type Located = Span & { rank: number; contextStart: number; contextEnd: number };
+type LocatedPatch = Located & { patch: Patch; output: "text" | "table" };
 
-function locate(brief: Brief, row: Evidence, output: "text" | "table", value: string): Span | undefined {
+function locate(brief: Brief, row: Evidence, output: "text" | "table", value: string): Located | undefined {
   const offsets = [0, ...[...brief.body.matchAll(/\n/g)].map(match => match.index! + 1), brief.body.length];
   const candidates: Located[] = [];
   const scoring = (text: string) => overlap(tokens(text), tokens(row.quantity)) * 4 + overlap(tokens(text), tokens(row.scenario));
@@ -35,7 +38,8 @@ function locate(brief: Brief, row: Evidence, output: "text" | "table", value: st
         const after = cell.slice(match.index! + match[0].length).trim();
         if (!/^(?:\*\*|__)?$/.test(before) || (after !== before && after !== row.unit && after !== row.unit + before)) continue;
         const rank = scoring(block.slice(0, cellStart) + block.slice(cellEnd));
-        if (rank) candidates.push({ start: start + cellStart + match.index!, end: start + cellStart + match.index! + match[0].length, rank });
+        if (rank) candidates.push({ start: start + cellStart + match.index!, end: start + cellStart + match.index! + match[0].length,
+          contextStart: start + cellStart, contextEnd: start + cellEnd, rank });
       }
     } else {
       const sentences = [...block.matchAll(/[^.!?]*(?:[.!?](?!\s+[A-Z]|\s*$)[^.!?]*)*(?:[.!?]|$)/gu)];
@@ -46,7 +50,9 @@ function locate(brief: Brief, row: Evidence, output: "text" | "table", value: st
           const local = match.index! + match[0].length;
           const hasUnit = row.unit && sentence[0].slice(local).trimStart().startsWith(row.unit);
           const offset = start + sentence.index! + match.index!;
-          candidates.push({ start: offset, end: offset + match[0].length, rank: rank + (hasUnit ? 3 : 0) });
+          const contextStart = start + sentence.index!;
+          candidates.push({ start: offset, end: offset + match[0].length, contextStart,
+            contextEnd: contextStart + sentence[0].length, rank: rank + (hasUnit ? 3 : 0) });
         }
       }
     }
@@ -55,8 +61,31 @@ function locate(brief: Brief, row: Evidence, output: "text" | "table", value: st
   return candidates[0]?.rank !== candidates[1]?.rank ? candidates[0] : undefined;
 }
 
+function previewEdits(body: string, patches: LocatedPatch[]): BriefEdit[] {
+  const contexts = new Map<string, LocatedPatch[]>();
+  for (const patch of patches) {
+    const key = `${patch.output}:${patch.contextStart}:${patch.contextEnd}`;
+    contexts.set(key, [...contexts.get(key) ?? [], patch]);
+  }
+  return [...contexts.values()].map(group => {
+    const { output, contextStart, contextEnd } = group[0];
+    const before: BriefEdit["before"] = [], after: BriefEdit["after"] = [];
+    let offset = contextStart;
+    for (const { start, end, patch } of group) {
+      const unchanged = { text: body.slice(offset, start), changed: false };
+      before.push(unchanged, { text: body.slice(start, end), changed: true });
+      after.push(unchanged, { text: patch.value, changed: true });
+      offset = end;
+    }
+    const suffix = { text: body.slice(offset, contextEnd), changed: false };
+    before.push(suffix);
+    after.push(suffix);
+    return { output, evidenceIds: group.map(({ patch }) => patch.row.evidence_id), before, after };
+  });
+}
+
 export async function stageRepair(root: string, brief: Brief, decisions: Decision[], signal: AbortSignal, log: Log):
-Promise<{ paths: string[]; agreement: string; issues: string[] }> {
+Promise<{ paths: string[]; agreement: string; issues: string[]; edits: BriefEdit[]; files: StagedFiles }> {
   signal.throwIfAborted();
   const issues: string[] = [];
   const patches: Patch[] = decisions.flatMap(({ row, change }) => {
@@ -67,22 +96,28 @@ Promise<{ paths: string[]; agreement: string; issues: string[] }> {
     }
     return [{ row, value }];
   });
-  const replacements = new Map<number, (Span & { patch: Patch })[]>();
+  const replacements = new Map<number, LocatedPatch[]>();
   for (const patch of patches) {
     for (const output of ["text", "table"] as const) {
       if (!uses(patch.row, output)) continue;
       const span = locate(brief, patch.row, output, patch.row.value);
       if (!span) issues.push(`${patch.row.evidence_id}: could not locate a unique original value in brief ${output}`);
-      else replacements.set(span.start, [...replacements.get(span.start) ?? [], { ...span, patch }]);
+      else replacements.set(span.start, [...replacements.get(span.start) ?? [], { ...span, patch, output }]);
     }
   }
   let body = brief.body;
+  const applied: LocatedPatch[] = [];
   for (const [, group] of [...replacements].sort(([a], [b]) => b - a)) {
     if (group.length !== 1) {
       issues.push(`${group.map(({ patch }) => patch.row.evidence_id).join(", ")}: multiple repairs target the same brief value`);
       continue;
     }
     const [{ start, end, patch }] = group;
+    if (applied.length && end > applied.at(-1)!.start) {
+      issues.push(`${patch.row.evidence_id}: repair overlaps another brief value`);
+      continue;
+    }
+    applied.push(group[0]);
     body = body.slice(0, start) + patch.value + body.slice(end);
   }
   const values = new Map(patches.map(({ row, value }) => [row.evidence_id, value]));
@@ -93,11 +128,12 @@ Promise<{ paths: string[]; agreement: string; issues: string[] }> {
   const evidencePath = join(directory, "evidence.csv");
   const chartPath = join(directory, chart);
   const paths: string[] = [];
-  const staged = [
-    [briefPath, brief.source.slice(0, brief.bodyOffset) + body.replaceAll(`../charts/${chart}`, `./${chart}`)],
-    [evidencePath, serializeEvidence(rows)],
-    [chartPath, renderChart(rows)],
-  ];
+  const files = {
+    brief: Buffer.from(brief.source.slice(0, brief.bodyOffset) + body),
+    evidence: Buffer.from(serializeEvidence(rows)),
+    chart: Buffer.from(renderChart(rows)),
+  };
+  const staged = [[briefPath, files.brief], [evidencePath, files.evidence], [chartPath, files.chart]] as const;
   try {
     for (const [path, content] of staged) {
       await atomicWrite(path, content, signal);
@@ -125,5 +161,5 @@ Promise<{ paths: string[]; agreement: string; issues: string[] }> {
   }
   const agreement = issues.length ? "disagrees: " + issues.join("; ") : "agrees";
   await log("stage_check", { briefId: brief.id, agreement });
-  return { paths, agreement, issues };
+  return { paths, agreement, issues, edits: previewEdits(brief.body, applied.reverse()), files };
 }

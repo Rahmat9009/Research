@@ -7,8 +7,12 @@ export const stopped = "stopped by kill switch";
 const latch = (root: string) => join(root, "state", "STOP");
 const checkpoints = new WeakMap<AbortSignal, () => void>();
 
+export function isStopRequested(root: string): boolean {
+  return !!lstatSync(latch(root), { throwIfNoEntry: false });
+}
+
 export function assertStopCleared(root: string): void {
-  if (lstatSync(latch(root), { throwIfNoEntry: false })) {
+  if (isStopRequested(root)) {
     throw new Error("state/STOP is set. Clear it with npm run stop -- --clear");
   }
 }
@@ -57,16 +61,20 @@ export function watchStop(root: string, signal: AbortSignal, onStop: (requestedA
       // Polling also covers directory replacement and unavailable filesystem notifications.
     }
   };
-  const rootWatcher = watch(root, { persistent: false }, attach);
-  rootWatcher.on("error", () => rootWatcher.close());
-  const timer = setInterval(attach, 25);
-  timer.unref();
+  let rootWatcher: ReturnType<typeof watch> | undefined;
+  try {
+    rootWatcher = watch(root, { persistent: false }, attach);
+    rootWatcher.on("error", () => rootWatcher?.close());
+  } catch {
+    // The referenced poll still detects the latch if fs.watch is unavailable.
+  }
+  const timer = setInterval(attach, 100);
   checkpoints.set(signal, check);
   attach();
   return () => {
     checkpoints.delete(signal);
     clearInterval(timer);
-    rootWatcher.close();
+    rootWatcher?.close();
     stateWatcher?.close();
   };
 }

@@ -190,10 +190,15 @@ test("aborting a live interpretation cancels the provider fetch and finishes its
     dispatch(signal);
   }));
   const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
-  const interpreter = new Interpreter("in-memory", "live", controller.signal, log, credentials, disabledRecordingIO);
+  const interpreter = new Interpreter("in-memory", "live", AbortSignal.any([controller.signal, t.signal]), log, credentials, disabledRecordingIO);
   const pending = interpreter.interpret(input);
-  const network = await started;
-  controller.abort(new Error("test cancellation"));
+  let network: AbortSignal;
+  try {
+    network = await Promise.race([started, pending.then(() => assert.fail("interpretation ended before making the request"))]);
+  } finally {
+    controller.abort(new Error("test cancellation"));
+    await pending.catch(() => {});
+  }
   await assert.rejects(pending, /test cancellation/);
   assert.equal(network.aborted, true);
   const [start, finish] = log.mock.calls;

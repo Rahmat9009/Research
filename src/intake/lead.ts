@@ -53,7 +53,7 @@ export async function readLead(file: string, signal: AbortSignal): Promise<Lead>
   const redactText = (value: string, count = true): string => {
     const redacted = redact(value, secrets);
     if (count && redacted !== value) credentials += redacted.split("[redacted]").length - value.split("[redacted]").length;
-    return redacted.replace(/(\b(?:[A-Z][A-Z0-9_]*_API_KEY\s*=\s*|authorization\s*:\s*bearer\s+))[^\s,;]+/gi, (_, label: string) => {
+    return redacted.replace(/(\b(?:[A-Z][A-Z0-9_]*_KEY\s*=\s*|authorization\s*:\s*bearer\s+))[^\s,;]+/gi, (_, label: string) => {
       if (count) credentials++;
       return `${label}[redacted]`;
     });

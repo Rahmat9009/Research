@@ -1,0 +1,63 @@
+name: Scheduled research check
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-research-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Check the briefs
+        env:
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+          MODEL_PROVIDER: ${{ secrets.MODEL_PROVIDER }}
+          MODEL_NAME: ${{ secrets.MODEL_NAME }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
+          KEENABLE_API_KEY: ${{ secrets.KEENABLE_API_KEY }}
+          MODEL_PRICE_INPUT_PER_MTOK: ${{ vars.MODEL_PRICE_INPUT_PER_MTOK || '5' }}
+          MODEL_PRICE_OUTPUT_PER_MTOK: ${{ vars.MODEL_PRICE_OUTPUT_PER_MTOK || '25' }}
+        shell: bash
+        run: |
+          args=(--once)
+          if [[ -z "${GOOGLE_GENERATIVE_AI_API_KEY//[[:space:]]/}" || -z "${MODEL_PROVIDER//[[:space:]]/}" ||
+                -z "${MODEL_NAME//[[:space:]]/}" || -z "${CROSSREF_MAILTO//[[:space:]]/}" ||
+                -z "${KEENABLE_API_KEY//[[:space:]]/}" ]]; then
+            args+=(--replay)
+          fi
+          npm run schedule -- "${args[@]}" | tee "$RUNNER_TEMP/research-agent-output"
+      - name: Collect the trace and manifest for this run
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/research-run"
+          output="$RUNNER_TEMP/research-agent-output"
+          if [[ -f "$output" ]]; then
+            trace=$(sed -nE 's|^Trace: .*/([a-zA-Z0-9_-]+\.jsonl)$|\1|p' "$output" | tail -n 1)
+            manifest=$(sed -nE 's|^Manifest: ([a-zA-Z0-9_-]+)$|\1|p' "$output" | tail -n 1)
+            if [[ -n "$trace" && -f "traces/$trace" ]]; then cp -- "traces/$trace" "$RUNNER_TEMP/research-run/"; fi
+            if [[ -n "$manifest" && -f "recordings/runs/$manifest.json" ]]; then
+              cp -- "recordings/runs/$manifest.json" "$RUNNER_TEMP/research-run/"
+            fi
+          fi
+      - name: Upload the run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-run-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/research-run/
+            exports/review/

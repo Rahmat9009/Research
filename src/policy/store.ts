@@ -1,22 +1,45 @@
 import { mkdir, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { checkStop } from "../agent/stop.js";
-import { idPattern } from "../workspace/evidence.js";
+import { doiPattern, idPattern } from "../workspace/evidence.js";
 import { atomicWrite, missing } from "../workspace/files.js";
 
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const editPart = z.object({ text: z.string(), changed: z.boolean() });
+const editSchema = z.object({
+  evidenceIds: z.array(z.string()), output: z.enum(["text", "table"]),
+  before: z.array(editPart), after: z.array(editPart),
+});
 const reviewSchema = z.object({
   briefId: z.string().regex(idPattern), noticeDoi: z.string().nullable(), link: z.string().nullable(),
+  originalDoi: z.string().optional(),
   evidenceIds: z.array(z.string()), kind: z.string(), reason: z.string(), hold: z.boolean(),
   values: z.array(z.object({ evidenceId: z.string(), original: z.string(), proposed: z.union([z.number(), z.string()]).nullable(),
-    verifiedQuote: z.string().nullable() })),
+    verifiedQuote: z.string().nullable(), unit: z.string().optional(), scenario: z.string().optional() })),
   verifiedQuote: z.string().nullable(), affectedOutputs: z.array(z.string()), unresolvedItems: z.array(z.string()),
-  stagedPaths: z.array(z.string()), agreement: z.string().nullable(),
+  stagedPaths: z.array(z.string()), agreement: z.string().nullable(), edits: z.array(editSchema).optional(),
+});
+const checkSchema = z.object({ observedAt: z.iso.datetime(), notices: hash, checkedAt: z.iso.datetime().optional() });
+const revisionSchema = z.object({
+  id: hash, workspaceHash: hash, notices: z.record(z.string().regex(doiPattern), hash),
+});
+const auditSchema = z.object({
+  event: z.enum(["approval", "approval_refused", "release"]), time: z.iso.datetime(),
+  briefId: z.string().nullable(), revision: hash.optional(), reason: z.string(),
 });
 const storeSchema = z.object({
   holds: z.record(z.string().regex(idPattern), z.object({ reason: z.string(), reviewKeys: z.array(z.string()).min(1) })),
   reviews: z.record(z.string(), reviewSchema),
+  checks: z.record(z.string().regex(doiPattern), checkSchema).default({}),
+  revisions: z.record(z.string().regex(idPattern), revisionSchema).default({}),
+  audit: z.array(auditSchema).default([]),
 });
+export type BriefEdit = z.infer<typeof editSchema>;
+export type DoiCheck = z.infer<typeof checkSchema>;
+export type Revision = z.infer<typeof revisionSchema>;
+export type Audit = z.infer<typeof auditSchema>;
 export type Review = z.infer<typeof reviewSchema>;
 export type Store = z.infer<typeof storeSchema>;
 
@@ -33,7 +56,7 @@ export async function loadStore(root: string, signal: AbortSignal): Promise<Stor
     return store;
   } catch (error) {
     signal.throwIfAborted();
-    if (missing(error)) return { holds: Object.create(null), reviews: Object.create(null) };
+    if (missing(error)) return storeSchema.parse({ holds: {}, reviews: {} });
     throw new Error("unresolved: state/store.json could not be read or validated");
   }
 }
@@ -46,18 +69,36 @@ export function findHold(store: Store, briefId: string): Store["holds"][string] 
   return Object.hasOwn(store.holds, briefId) ? store.holds[briefId] : undefined;
 }
 
-export async function withStoreLock<T>(root: string, signal: AbortSignal, action: () => Promise<T>): Promise<T> {
+export function heldReviews(store: Store, briefId: string): Review[] {
+  return findHold(store, briefId)?.reviewKeys.map(key => store.reviews[key]) ?? [];
+}
+
+export function recordCheck(store: Store, doi: string, check: DoiCheck): void {
+  const previous = store.checks[doi];
+  const latest = !previous || Date.parse(check.observedAt) >= Date.parse(previous.observedAt) ? check : previous;
+  const checkedAt = [previous, check].flatMap(item => item?.notices === latest.notices && item.checkedAt ? [item.checkedAt] : [])
+    .sort().at(-1);
+  store.checks[doi] = { observedAt: latest.observedAt, notices: latest.notices, ...(checkedAt ? { checkedAt } : {}) };
+}
+
+export async function withStoreLock<T>(root: string, signal: AbortSignal, action: () => Promise<T>, wait = false): Promise<T> {
   checkStop(signal);
   const directory = join(root, "state");
   await mkdir(directory, { recursive: true });
-  checkStop(signal);
   const path = join(directory, "store.lock");
-  const lock = await open(path, "wx").catch(error => {
-    if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-      throw new Error("unresolved: another agent or export holds the store lock");
+  const acquire = async () => {
+    for (;;) {
+      checkStop(signal);
+      try {
+        return await open(path, "wx");
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+        if (!wait) throw new Error("unresolved: another command holds the store lock");
+        await delay(100, undefined, { signal });
+      }
     }
-    throw error;
-  });
+  };
+  const lock = await acquire();
   try {
     signal.throwIfAborted();
     return await action();

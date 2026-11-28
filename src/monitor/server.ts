@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { requestStop } from "../agent/stop.js";
+import { idPattern } from "../workspace/evidence.js";
 import { missing } from "../workspace/files.js";
 
 const host = "127.0.0.1";
@@ -99,6 +100,26 @@ function followTrace(root: string, response: ServerResponse): void {
   void poll();
 }
 
+async function serveExport(root: string, url: string, response: ServerResponse): Promise<void> {
+  const match = /^\/(reviews\/)?([^/]+)\.html$/.exec(url);
+  if (!match || !idPattern.test(match[2])) {
+    response.writeHead(404).end();
+    return;
+  }
+  const path = join(root, "exports", ...(match[1] ? ["review"] : []), `${match[2]}.html`);
+  try {
+    if (!(await lstat(path)).isFile()) {
+      response.writeHead(404).end();
+      return;
+    }
+    const page = await readFile(path, "utf8");
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'" }).end(page);
+  } catch (error) {
+    response.writeHead(missing(error) ? 404 : 500).end();
+  }
+}
+
 export async function startMonitor(root: string, port = 4321): Promise<Server> {
   const page = await readFile(new URL("./index.html", import.meta.url), "utf8");
   const script = /<script>([\s\S]*?)<\/script>/.exec(page)![1].replace(/\r\n?/g, "\n");
@@ -116,6 +137,10 @@ export async function startMonitor(root: string, port = 4321): Promise<Server> {
       response.end(page);
     } else if (request.method === "GET" && request.url === "/events") {
       followTrace(root, response);
+    } else if (request.method === "GET" && request.url === "/reviews") {
+      response.writeHead(302, { Location: "/reviews/" }).end();
+    } else if (request.method === "GET" && request.url) {
+      void serveExport(root, request.url === "/reviews/" ? "/reviews/index.html" : request.url, response);
     } else if (request.method === "POST" && request.url === "/stop") {
       if (request.headers.origin !== `http://${authority}`) {
         response.writeHead(403).end();

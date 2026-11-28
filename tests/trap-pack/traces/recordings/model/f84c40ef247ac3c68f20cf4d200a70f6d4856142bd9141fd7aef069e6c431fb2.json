@@ -1,0 +1,17 @@
+{
+  "provider": "google",
+  "model": "gemini-3.5-flash-lite",
+  "recordedAt": "2026-11-28T13:37:09.654Z",
+  "responseId": "BdkKa5SWLKyM28oP_PP2kQs",
+  "object": {
+    "kind": "correction",
+    "resultsAffected": "unclear",
+    "changes": []
+  },
+  "usage": {
+    "inputTokens": 320,
+    "outputTokens": 19,
+    "totalTokens": 339
+  },
+  "costUsd": 0.0000396
+}

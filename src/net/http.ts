@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as wait } from "node:timers/promises";
 import { recordingsDirectory, userAgent } from "../config.js";
 import { diskArchive, missingRecording, readHttpBody, sha256, type HttpEntry, type RunRecording } from "../recordings/index.js";
+import type { Log } from "../trace/index.js";
 
 export { sha256 } from "../recordings/index.js";
 
@@ -18,12 +19,12 @@ const credentialNames = new Set([
 export type HttpMode = "live" | "replay";
 type HttpEvent = { url: string; status: number | null; sha256: string | null; mode: HttpMode; fetchedAt?: string; reason?: string };
 const httpContext = new AsyncLocalStorage<{ mode: HttpMode; directory: string; trace: (event: HttpEvent) => Promise<void>;
-  recorded: (url: string, hash: string) => Promise<void>; run?: RunRecording; keenableDisabled?: boolean }>();
+  recorded: (url: string, hash: string) => Promise<void>; run?: RunRecording; keenableDisabled?: boolean; audit?: Log }>();
 
 export function withHttpTrace<T>(mode: HttpMode, trace: (event: HttpEvent) => Promise<void>,
   recorded: (url: string, hash: string) => Promise<void>, run: () => Promise<T>, directory = recordingsDirectory(),
-  recording?: RunRecording): Promise<T> {
-  return httpContext.run({ mode, directory, trace, recorded, run: recording }, run);
+  recording?: RunRecording, audit?: Log): Promise<T> {
+  return httpContext.run({ mode, directory, trace, recorded, run: recording, audit }, run);
 }
 
 export function httpMode(): string {
@@ -43,6 +44,10 @@ export function keenableDisabled(): boolean { return !!httpContext.getStore()?.k
 export function disableKeenable(): void {
   const scope = httpContext.getStore();
   if (scope) scope.keenableDisabled = true;
+}
+
+export async function traceReplayedModelInput(promptHash: string, prompt: string): Promise<void> {
+  await httpContext.getStore()?.audit?.("model_input", { mode: "replay", promptHash, body: prompt });
 }
 
 export type TextResponse = {
@@ -131,9 +136,12 @@ export function checkedProviderFetch(origin: string, signal: AbortSignal,
     // Provider endpoints do not need query parameters for trace identification.
     safeUrl.search = "";
     safeUrl.hash = "";
-    preflight(await request.clone().text());
+    const requestBody = await request.clone().text();
+    preflight(requestBody);
     const address = redact(safeUrl.href, secrets);
     const context = httpContext.getStore();
+    await context?.audit?.("outbound_http", { mode: "live", method: "POST", url: address });
+    await context?.audit?.("model_input", { mode: "live", url: address, promptHash, body: redact(requestBody, secrets) });
     let status: number | null = null;
     let response: Response;
     let fetchedAt = new Date().toISOString();
@@ -208,6 +216,7 @@ async function recordSuccess(fields: Omit<Extract<HttpEntry, { outcome: "success
 }
 
 export async function traceReplayHttp(entry: HttpEntry): Promise<void> {
+  await httpContext.getStore()?.audit?.("outbound_http", { mode: "replay", method: entry.method, url: entry.url });
   await traceHttp({ url: entry.url, status: entry.status, fetchedAt: entry.fetchedAt, mode: "replay",
     sha256: entry.outcome === "success" ? entry.bodyHash : null,
     reason: entry.outcome === "failure" ? `replayed failure: ${entry.reason}` : undefined });
@@ -275,6 +284,7 @@ export async function getText(input: string | URL, { headers, signal }: Options 
     const timeout = AbortSignal.timeout(20_000);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let response: Response;
+    await httpContext.getStore()?.audit?.("outbound_http", { mode: "live", method: "GET", url: safeUrl });
     try {
       const pending = fetch(url, { method: "GET", headers: requestHeaders, signal: requestSignal, redirect: "manual" });
       nextRequestAt.set(host, performance.now() + requestIntervalMs);

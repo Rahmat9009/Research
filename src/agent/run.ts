@@ -31,11 +31,12 @@ function addWorkspaceReview(plan: Plan): void {
 }
 
 async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: Interpreter, signal: AbortSignal,
-  log: Log, counts: ScanCounts): Promise<void> {
+  log: Log, counts: ScanCounts, discoveredNotices: Set<string>): Promise<void> {
   signal.throwIfAborted();
   counts.doisScanned++;
   const discovery = await discoverNotices(entry.doi, signal);
   counts.noticesFound += discovery.notices.length;
+  for (const notice of discovery.notices) discoveredNotices.add(notice.doi.toLowerCase());
   await log("step", { step: "discover", doi: entry.doi, status: discovery.status, reason: discovery.reason, notices: discovery.notices });
   if (discovery.status === "unresolved") {
     counts.scansUnresolved++;
@@ -115,13 +116,14 @@ async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: I
 export async function runAgent({ root, mode, signal, env = process.env, runId, archive }: {
   root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv; runId?: string; archive?: RecordingArchive;
 }): Promise<ScanCounts & { summaries: BriefSummary[]; tracePath: string; totalCost: number; recordedCost: number;
-  manifestId?: string; modelUnavailable?: string; error?: string }> {
+  discoveredNotices: string[]; manifestId?: string; modelUnavailable?: string; error?: string }> {
   const { path: tracePath, id, startedAt, log } = await openTrace(root, signal);
   await log("run_start", { mode, runId: id });
   const summaries: BriefSummary[] = [];
   let interpreter: Interpreter | undefined;
   let recording: RunRecording | undefined;
   const counts: ScanCounts = { doisScanned: 0, scansUnresolved: 0, noticesFound: 0, interpretationsUnresolved: 0 };
+  const discoveredNotices = new Set<string>();
   let failure: string | undefined;
   try {
     const directory = recordingsDirectory(env, root);
@@ -148,7 +150,7 @@ export async function runAgent({ root, mode, signal, env = process.env, runId, a
         addWorkspaceReview(plan);
       }
       for (const entry of workspace.dois.values()) {
-        await scanDoi(entry, plans, active, signal, log, counts);
+        await scanDoi(entry, plans, active, signal, log, counts, discoveredNotices);
       }
 
       await withStoreLock(root, signal, async () => {
@@ -213,7 +215,8 @@ export async function runAgent({ root, mode, signal, env = process.env, runId, a
   }
   await log("run_end", { status: failure ?? (modelUnavailable ? "model unavailable" : "completed"),
     totalCost, recordedCost, modelUnavailable, manifestId, ...counts });
-  return { summaries, tracePath, manifestId, totalCost, recordedCost, modelUnavailable, ...counts, ...(failure ? { error: failure } : {}) };
+  return { summaries, tracePath, manifestId, totalCost, recordedCost, modelUnavailable, ...counts,
+    discoveredNotices: [...discoveredNotices].sort(), ...(failure ? { error: failure } : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

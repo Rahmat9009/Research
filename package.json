@@ -10,12 +10,18 @@
     "agent": "tsx src/agent/run.ts",
     "agent:replay": "tsx src/agent/run.ts --replay",
     "export": "tsx src/export/cli.ts",
+    "intake": "tsx src/intake/cli.ts",
+    "trap:notice": "tsx src/intake/poisoned.ts",
+    "trap": "tsx src/trap/run.ts",
+    "trap:replay": "tsx src/trap/run.ts --replay",
+    "trap:check": "tsx src/trap/check.ts",
     "fixtures:freeze": "tsx src/fixtures/freeze.ts",
     "sources:check": "tsx src/sources/check.ts",
-    "test": "node --import tsx --test tests/sources.test.ts tests/agent.test.ts tests/model.test.ts",
+    "test": "node --import tsx --test tests/sources.test.ts tests/agent.test.ts tests/model.test.ts tests/intake.test.ts",
     "typecheck": "tsc"
   },
   "devDependencies": {
+    "@types/mailparser": "3.9.0",
     "@types/markdown-it": "14.2.0",
     "@types/node": "22.20.2",
     "tsx": "4.23.15",
@@ -27,7 +33,9 @@
     "@ai-sdk/openai": "3.0.88",
     "ai": "6.0.235",
     "csv-parse": "6.2.1",
+    "mailparser": "3.15.0",
     "markdown-it": "14.3.3",
+    "parse5": "7.3.0",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   }

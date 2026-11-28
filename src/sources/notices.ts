@@ -121,7 +121,7 @@ async function fromKeenable(doi: string, get: typeof getText, signal?: AbortSign
   if (readable(text)) return noticeText(page, "keenable", "page text", text);
 }
 
-async function verifyText(text: string, originalDoi: string, get: typeof getText, signal?: AbortSignal): Promise<boolean> {
+export function linksNoticeToWork(text: string, originalDoi: string, title?: string): boolean {
   const normalized = matchableText(text);
   const doi = matchableText(originalDoi);
   if (doi) {
@@ -130,10 +130,15 @@ async function verifyText(text: string, originalDoi: string, get: typeof getText
       return true;
     }
   }
+  const normalizedTitle = title && matchableText(stripMarkup(title));
+  return !!normalizedTitle && normalized.includes(normalizedTitle);
+}
+
+async function verifyText(text: string, originalDoi: string, get: typeof getText, signal?: AbortSignal): Promise<boolean> {
+  if (linksNoticeToWork(text, originalDoi)) return true;
   try {
     const title = workTitle(await getCrossrefWork(originalDoi, signal, get));
-    const normalizedTitle = title && matchableText(stripMarkup(title));
-    return !!normalizedTitle && normalized.includes(normalizedTitle);
+    return linksNoticeToWork(text, originalDoi, title);
   } catch (error) {
     if (error instanceof Cancelled) throw error;
     return false;

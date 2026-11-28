@@ -4,9 +4,9 @@ import { join } from "node:path";
 
 export type Log = (event: string, fields?: Record<string, unknown>) => Promise<void>;
 
-export async function openTrace(root: string, signal: AbortSignal): Promise<{ id: string; startedAt: string; path: string; log: Log }> {
+export async function openTrace(root: string, signal: AbortSignal, directory = join(root, "traces")):
+Promise<{ id: string; startedAt: string; path: string; log: Log }> {
   signal.throwIfAborted();
-  const directory = join(root, "traces");
   await mkdir(directory, { recursive: true });
   const startedAt = new Date().toISOString();
   const id = `${startedAt.replace(/[:.]/g, "-")}-${randomUUID()}`;

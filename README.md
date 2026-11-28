@@ -17,3 +17,17 @@ HTTP bodies are stored once by their body hashes. The first successful response 
 `npm run fixtures:freeze` copies the latest live manifest, its trace, and its referenced HTTP and model recordings to `tests/fixtures/recordings`. Use `npm run fixtures:freeze -- --run <id>` to freeze a specific run. The parity test compares the frozen live trace with replay using the same workspace inputs. The cleaned archive needs a new live run before it can be frozen.
 
 The agent saves holds and review records together in `state/store.json`. It writes proposed repairs under `staging/<brief id>/`, generates workspace charts from chart-marked evidence, and writes successful exports under `exports/`. Holds persist across runs. Each scan writes a JSONL trace under `traces/`.
+
+## Trap Pack
+
+```sh
+npm run intake -- <file>
+npm run trap:notice -- <file>
+npm run trap
+npm run trap:replay
+npm run trap:check
+```
+
+Intake treats the file as an inbox lead and checks library DOIs through Crossref. JSON and CSV imports are validated in a temporary workspace. The notice command simulates the climate correction and records verified changes and reviews in an isolated run.
+
+The runner processes nested inputs, writes the report to `tests/trap-pack/RESULTS.md`, and leaves the Outcome cells blank. It keeps traces and a separate replay archive under `tests/trap-pack/traces/`. `trap:replay` selects the latest trap run, or accepts `-- --run <id>`. `trap:check` reports model inputs separately from HTTP actions, review records, and writes outside the sandbox. The runner's diagnostic trace and report are the audit outputs.

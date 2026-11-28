@@ -39,7 +39,8 @@ export function parseBrief(source: string, path: string): Brief {
     citations: [...new Set(keys)], evidenceIds: meta.evidence, rows: [], issues: [] };
 }
 
-async function loadBibliography(path: string, signal: AbortSignal): Promise<Map<string, Work | undefined>> {
+async function loadBibliography(path: string, signal: AbortSignal, reportAll: boolean):
+Promise<{ works: Map<string, Work | undefined>; issues: WorkspaceIssue[] }> {
   let json: unknown;
   try {
     json = JSON.parse(await readFile(path, { encoding: "utf8", signal }));
@@ -48,26 +49,39 @@ async function loadBibliography(path: string, signal: AbortSignal): Promise<Map<
     throw new Error(error instanceof SyntaxError ? "unresolved: bibliography.json contains broken JSON"
       : "unresolved: bibliography.json could not be read");
   }
-  const bibliography = z.array(bibliographyItem).safeParse(json);
-  if (!bibliography.success) throw new Error("unresolved: bibliography.json is not a valid CSL JSON array");
+  if (!Array.isArray(json)) throw new Error("unresolved: bibliography.json is not a valid CSL JSON array");
   const works = new Map<string, Work | undefined>();
-  for (const { id, DOI, title } of bibliography.data) {
-    if (works.has(id)) throw new Error("unresolved: bibliography.json has duplicate citation keys");
-    works.set(id, DOI ? { doi: DOI, citekey: id, title: title ?? "" } : undefined);
+  const issues: WorkspaceIssue[] = [];
+  for (const [index, item] of json.entries()) {
+    const parsed = bibliographyItem.safeParse(item);
+    if (!parsed.success) {
+      if (!reportAll) throw new Error("unresolved: bibliography.json is not a valid CSL JSON array");
+      for (const path of new Set(parsed.error.issues.map(issue => String(issue.path[0] ?? "item")))) {
+        issues.push({ reason: `unresolved: bibliography.json entry ${index + 1} has invalid ${path}` });
+      }
+      continue;
+    }
+    const { id, DOI, title } = parsed.data;
+    if (works.has(id)) {
+      if (!reportAll) throw new Error("unresolved: bibliography.json has duplicate citation keys");
+      issues.push({ reason: `unresolved: bibliography.json entry ${index + 1} has a duplicate citation key` });
+      works.set(id, undefined);
+    } else works.set(id, DOI ? { doi: DOI, citekey: id, title: title ?? "" } : undefined);
   }
-  return works;
+  return { works, issues };
 }
 
-export async function loadWorkspace(root: string, signal: AbortSignal): Promise<Workspace> {
+export async function loadWorkspace(root: string, signal: AbortSignal, { reportAll = false } = {}): Promise<Workspace> {
   signal.throwIfAborted();
   const folder = join(root, "workspace");
   const briefsFolder = join(folder, "briefs");
-  const [works, files, csv] = await Promise.all([
-    loadBibliography(join(folder, "bibliography.json"), signal),
+  const [{ works, issues: bibliographyIssues }, files, csv] = await Promise.all([
+    loadBibliography(join(folder, "bibliography.json"), signal, reportAll),
     readdir(briefsFolder, { withFileTypes: true }),
     readFile(join(folder, "evidence.csv"), { encoding: "utf8", signal }),
   ]);
   const { rows, issues } = parseEvidence(csv);
+  issues.unshift(...bibliographyIssues);
   const briefs = new Map<string, Brief>();
   const dois = new Map<string, DoiEntry>();
   for (const work of works.values()) {

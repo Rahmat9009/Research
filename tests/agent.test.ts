@@ -102,6 +102,29 @@ test("the frozen run replays the decisions, interpretations, attempts and prompt
   assert.deepEqual(comparableTrace(replayTrace), comparableTrace(liveTrace));
 });
 
+test("the frozen run reproduces the expected holds, exports, notices and warming repair", async t => {
+  const archive = diskArchive(recordingsDir);
+  if (!(await archive.runs()).length) { t.skip("Capture and freeze a live run to enable the ground-truth check"); return; }
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("replay called the network"));
+  const root = await fixture(t);
+  const result = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  assert.equal(result.error, undefined);
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.deepEqual(result.discoveredNotices, ["10.1038/s41598-024-52284-0", "10.1038/s41586-024-07732-2",
+    "10.1038/s41586-025-09726-0", "10.1038/s43247-024-01899-2", "10.1371/journal.pone.0362566"].sort());
+  const store = await loadStore(root, signal);
+  assert.deepEqual(Object.keys(store.holds).sort(), ["a", "c", "d"]);
+  assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html"]);
+  const review = store.reviews[store.holds.a.reviewKeys[0]];
+  assert.equal(review.agreement, "agrees");
+  assert.equal(review.stagedPaths.length, 3);
+  for (const path of review.stagedPaths) {
+    const text = await readFile(join(root, path), "utf8");
+    assert.match(text, /\b0\.8\b/);
+    assert.doesNotMatch(text, /\b1\.1\b/);
+  }
+});
+
 test("freezing the timeout run keeps its Keenable prompt even with an older Europe PMC success", async t => {
   const files = new Map<string, string>();
   const archive = memoryArchive(files);

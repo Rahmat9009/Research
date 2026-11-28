@@ -160,4 +160,5 @@ vite.config.ts.timestamp-*
 /exports/
 /traces/
 /workspace/charts/
+/tests/trap-pack/traces/
 .nx/migrate-runs

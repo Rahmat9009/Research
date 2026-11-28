@@ -56,13 +56,12 @@ export function parseEvidence(csv: string): { rows: Evidence[]; issues: Workspac
       const parsed = evidenceSchema.safeParse(record);
       const location = { briefId: idPattern.test(record.brief_id) ? record.brief_id : undefined,
         evidenceId: /^[a-z0-9][a-z0-9_-]*$/i.test(record.evidence_id) ? record.evidence_id : undefined };
-      const problem = !parsed.success ? "invalid " + String(parsed.error.issues[0].path[0])
-        : counts.get(record.evidence_id) !== 1 ? "duplicate evidence ID"
-        : record.role === "result" && !parsed.data.value ? "missing result value"
-        : uses(parsed.data, "chart") && numericValue(parsed.data.value) === undefined ? "invalid chart value"
-        : undefined;
-      if (problem) issues.push({ ...location, reason: `unresolved: evidence.csv line ${info.lines} (${problem})` });
-      else if (parsed.success) rows.push(parsed.data);
+      const problems = parsed.success ? [] : [...new Set(parsed.error.issues.map(issue => "invalid " + String(issue.path[0])))];
+      if (counts.get(record.evidence_id) !== 1) problems.push("duplicate evidence ID");
+      if (record.role === "result" && !record.value.trim()) problems.push("missing result value");
+      if (parsed.success && uses(parsed.data, "chart") && numericValue(parsed.data.value) === undefined) problems.push("invalid chart value");
+      for (const problem of problems) issues.push({ ...location, reason: `unresolved: evidence.csv line ${info.lines} (${problem})` });
+      if (!problems.length && parsed.success) rows.push(parsed.data);
     }
   } catch {
     return { rows: [], issues: [{ reason: "unresolved: evidence.csv could not be parsed" }] };

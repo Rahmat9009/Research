@@ -5,7 +5,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { checkedProviderFetch, redact, traceReplayHttp, type HttpMode } from "../net/http.js";
+import { checkedProviderFetch, redact, traceReplayedModelInput, traceReplayHttp, type HttpMode } from "../net/http.js";
 import { modelNameSchema, modelUsageSchema, providerSchema, readHttpBody, sha256, type RunRecording } from "../recordings/index.js";
 import { normalizeText } from "../sources/text.js";
 import type { Log } from "../trace/index.js";
@@ -218,6 +218,7 @@ export class Interpreter {
         return { status: "unresolved", reason };
       }
       try {
+        if (entry.http.length) await traceReplayedModelInput(hash, prompt);
         for (const request of entry.http) {
           await traceReplayHttp(request);
           if (request.outcome === "success") await readHttpBody(run.archive, request.bodyHash, this.signal);

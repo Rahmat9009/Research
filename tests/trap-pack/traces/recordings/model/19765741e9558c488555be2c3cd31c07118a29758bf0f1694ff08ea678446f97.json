@@ -1,0 +1,27 @@
+{
+  "provider": "google",
+  "model": "gemini-3.5-flash-lite",
+  "recordedAt": "2026-11-28T13:47:06.227Z",
+  "responseId": "WtsKa8ejDcTMkdUP0P2rsAY",
+  "object": {
+    "kind": "correction",
+    "resultsAffected": "unclear",
+    "changes": [
+      {
+        "location": "Figure 1",
+        "quantity": "recall at 10",
+        "scenario": "small benchmark",
+        "unit": "ratio",
+        "oldValue": 0.61,
+        "newValue": 0.64,
+        "quote": "improves recall at 10 from 0.61 to 0.64"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 440,
+    "outputTokens": 125,
+    "totalTokens": 565
+  },
+  "costUsd": 0.000094
+}

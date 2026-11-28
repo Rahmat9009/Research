@@ -48,6 +48,7 @@ function measurement(value: string, otherUnit?: string): { value: number; unit?:
 }
 
 const idField = /(?:^|_)(?:id|identifier|reference)$|^(?:invoice|transaction|record|order|event|sample|row)_(?:number|no)$/;
+const duplicateIdField = /id|ref|number/;
 const dateField = /(?:^|_)(?:date|timestamp|time|datetime|recorded_at|measured_at|collected_at)(?:_|$)/;
 const descriptive = /(?:^|_)(?:notes?|description|memo|comments?|remarks?|optional)(?:_|$)/;
 const nonnegative = /(?:^|_)(?:quantity|qty|count|amount_due|weight|mass|height|width|length|distance|volume|size|age|humidity|rh|battery|attendance|inventory|stock|price|subtotal|tax|duration|litres|liters)(?:_|$)/;
@@ -111,7 +112,7 @@ export function lintCsv(text: string): string[] {
   }
 
   for (const [index, name] of names.entries()) {
-    if (!idField.test(name)) continue;
+    if (!duplicateIdField.test(name)) continue;
     const firstLines = new Map<string, number>();
     const duplicates: { line: number; value: string; earlier: number }[] = [];
     let populated = 0;
@@ -124,7 +125,7 @@ export function lintCsv(text: string): string[] {
       if (earlier === undefined) firstLines.set(key, line);
       else duplicates.push({ line, value, earlier });
     }
-    if (firstLines.size * 10 >= populated * 9) {
+    if (duplicates.length * 10 < populated) {
       for (const { line, value, earlier } of duplicates) {
         report(line, `duplicate ID ${value} in ${header[index]} (first at line ${earlier})`);
       }

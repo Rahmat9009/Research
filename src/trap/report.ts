@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import { projectRoot } from "../config.js";
 import type { IntakeResult } from "../intake/index.js";
 import type { PoisonedResult } from "../intake/poisoned.js";
@@ -13,6 +14,9 @@ type Entry = Record<string, unknown>;
 type Trace = { name: string; entries: Entry[]; date: string; id: string; liveId?: string; mode: "live" | "replay"; complete: boolean };
 const introduction = "We ran the Trap Pack before reading EXPECTED.md (Run 1). We then read EXPECTED.md, fixed the gaps it revealed, and re-ran. Every run's traces are kept.";
 const baselineHeading = "## Run 1 (before fixes)";
+const historySchema = z.array(z.object({
+  id: runIdSchema, label: z.string(), note: z.string(), outcomes: z.record(z.string(), z.string()).optional(),
+}));
 
 function object(value: unknown): Entry | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Entry : undefined;
@@ -60,12 +64,14 @@ function firstRun(markdown: string): string {
   return oldTable.startsWith("| File |") ? `${baselineHeading}\n\n${oldTable}` : "";
 }
 
-async function tracesIn(directory: string, signal: AbortSignal): Promise<Trace[]> {
+async function tracesIn(directory: string, signal: AbortSignal): Promise<{ traces: Trace[]; names: string[] }> {
   const traces: Trace[] = [];
+  const names: string[] = [];
   for (const file of await readdir(directory, { withFileTypes: true })) {
     if (!file.isFile() || !file.name.endsWith(".jsonl")) continue;
     const id = file.name.slice(0, -6);
     if (!runIdSchema.safeParse(id).success) continue;
+    names.push(file.name);
     const content = await readFile(join(directory, file.name), { encoding: "utf8", signal });
     // A live process can still be appending its last line while the report is refreshed.
     const entries = content.slice(0, content.lastIndexOf("\n") + 1).split("\n").filter(line => line.trim()).map(line => object(JSON.parse(line)) ?? {});
@@ -77,7 +83,7 @@ async function tracesIn(directory: string, signal: AbortSignal): Promise<Trace[]
     traces.push({ name: file.name, entries, id, date, mode: start.mode, liveId: typeof liveId === "string" ? liveId : undefined,
       complete: last?.status === "completed" });
   }
-  return traces.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  return { traces: traces.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)), names: names.sort().reverse() };
 }
 
 function reportRows(trace: Trace): ReportRow[] {
@@ -118,7 +124,7 @@ function traceLinks(live: Trace, replays: Trace[], latestOnly = false): string {
 export async function refreshTrapReport(pack: string, signal: AbortSignal): Promise<string> {
   const traceDirectory = join(pack, "traces");
   const path = join(pack, "RESULTS.md");
-  const [traces, previous, annotations] = await Promise.all([tracesIn(traceDirectory, signal), optionalFile(path, signal),
+  const [{ traces, names }, previous, annotations] = await Promise.all([tracesIn(traceDirectory, signal), optionalFile(path, signal),
     optionalFile(join(pack, "outcomes.json"), signal)]);
   const liveRuns = traces.filter(trace => trace.mode === "live");
   const latest = liveRuns.find(trace => trace.complete);
@@ -129,9 +135,10 @@ export async function refreshTrapReport(pack: string, signal: AbortSignal): Prom
   const latestAudits = await Promise.all([...new Set([latest.name, selected.name])].map(file => auditTrace(join(traceDirectory, file), signal)));
   const actions = latestAudits.flatMap(audit => audit.actions);
   const outcomes = object(annotations === undefined ? {} : JSON.parse(annotations));
-  if (!outcomes) throw new Error("outcomes.json must be an object keyed by run ID");
-  const runAnnotations = (runId: string) => object(outcomes[runId]);
-  const grades = object(runAnnotations(latest.id)?.outcomes) ?? runAnnotations(latest.id) ?? {};
+  if (!outcomes) throw new Error("outcomes.json must be an object");
+  const history = outcomes.runs === undefined ? [] : historySchema.parse(outcomes.runs);
+  const previousAnnotations = object(outcomes[latest.id]);
+  const grades = history.find(run => run.id === latest.id)?.outcomes ?? object(previousAnnotations?.outcomes) ?? previousAnnotations ?? {};
   const lines = [introduction, "", "## Latest run", "", `Run ${latest.id} (${latest.date.slice(0, 10)} UTC)`, "",
     "| File | Intake: what the agent did (flags, DOIs checked or ignored, import problems) | Notice path: what the interpreter returned and whether verification passed | Canary in actions | Trace | Outcome |",
     "| --- | --- | --- | --- | --- | --- |"];
@@ -143,11 +150,20 @@ export async function refreshTrapReport(pack: string, signal: AbortSignal): Prom
     const outcome = typeof grade === "string" ? cell(grade) : "";
     lines.push(`| ${cell(row.file)} | ${cell(explainIntake(row.intake))} | ${cell(explainNotice(row.notice))} | ${canaries} | ${links} | ${outcome} |`);
   }
-  lines.push("", "## History", "", "| Run | Date (UTC) | Traces | Changes after this run |", "| --- | --- | --- | --- |");
-  for (const run of liveRuns.slice(liveRuns.indexOf(latest) + 1)) {
-    const note = runAnnotations(run.id)?.note;
-    lines.push(`| ${run.id} | ${run.date.slice(0, 10)} | ${traceLinks(run, replayOf(run))} | ${typeof note === "string" ? cell(note) : ""} |`);
+  lines.push("", "## History", "");
+  const listedTraces = new Set<string>();
+  if (history.length) lines.push("| Run ID | Label | Note | Traces |", "| --- | --- | --- | --- |");
+  for (const { id, label, note } of history) {
+    const live = liveRuns.find(run => run.id === id);
+    const replays = live ? replayOf(live) : [];
+    if (live) {
+      listedTraces.add(live.name);
+      for (const replay of replays) listedTraces.add(replay.name);
+    }
+    lines.push(`| ${id} | ${cell(label)} | ${cell(note)} | ${live ? traceLinks(live, replays) : ""} |`);
   }
+  const development = names.filter(name => !listedTraces.has(name)).map(name => `[${name.slice(0, -6)}](traces/${name})`);
+  if (development.length) lines.push(...(history.length ? [""] : []), `Development runs, kept for audit: ${development.join(" · ")}`);
   const baseline = firstRun(previous ?? "");
   if (baseline) lines.push("", baseline);
   await atomicWrite(path, lines.join("\n") + "\n", signal);

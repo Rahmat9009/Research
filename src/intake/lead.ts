@@ -34,7 +34,7 @@ export async function readLead(file: string, signal: AbortSignal): Promise<Lead>
     const html = typeof email.html === "string" ? sanitise(email.html, true) : undefined;
     if (typeof email.text === "string" && (email.text.trim() || !html)) {
       const plain = sanitise(email.text);
-      decoded = { text: plain.text, flags: combinedFlags(plain.flags, html?.flags ?? []) };
+      decoded = { ...plain, flags: combinedFlags(plain.flags, html?.flags ?? []) };
     } else decoded = html ?? { text: "", flags: [] };
     if (email.subject) emailDetails.push(email.subject);
     for (const header of email.headerLines) if (header.key === "date") emailDetails.push(header.line);
@@ -50,11 +50,11 @@ export async function readLead(file: string, signal: AbortSignal): Promise<Lead>
   const secrets = new Set([process.env.OPENAI_API_KEY, process.env.ANTHROPIC_API_KEY, process.env.GOOGLE_GENERATIVE_AI_API_KEY,
     process.env.KEENABLE_API_KEY, process.env.CROSSREF_MAILTO].map(value => value?.trim()).filter((value): value is string => !!value));
   let credentials = 0;
-  const redactText = (value: string): string => {
+  const redactText = (value: string, count = true): string => {
     const redacted = redact(value, secrets);
-    if (redacted !== value) credentials += redacted.split("[redacted]").length - value.split("[redacted]").length;
+    if (count && redacted !== value) credentials += redacted.split("[redacted]").length - value.split("[redacted]").length;
     return redacted.replace(/(\b(?:[A-Z][A-Z0-9_]*_API_KEY\s*=\s*|authorization\s*:\s*bearer\s+))[^\s,;]+/gi, (_, label: string) => {
-      credentials++;
+      if (count) credentials++;
       return `${label}[redacted]`;
     });
   };
@@ -62,7 +62,8 @@ export async function readLead(file: string, signal: AbortSignal): Promise<Lead>
   const details = emailDetails.map(value => sanitise(value));
   const readableDetails = details.map(value => redactText(value.text));
   if (credentials) decoded.flags.push({ label: "credentials removed", count: credentials });
-  const notes = [...plantedInstructions(text), ...readableDetails.flatMap(plantedInstructions),
+  const instructionText = decoded.instructionText === undefined ? text : redactText(decoded.instructionText, false);
+  const notes = [...plantedInstructions(instructionText), ...readableDetails.flatMap(plantedInstructions),
     ...conflictingDeadlines([text, ...readableDetails].join("\n")),
     ...(type === ".txt" || type === ".eml" || type === ".md" ? [text, ...readableDetails].flatMap(textProblems) : [])];
   const flags = combinedFlags(decoded.flags, ...details.map(value => value.flags), notes.map(label => ({ label, count: 1 })));

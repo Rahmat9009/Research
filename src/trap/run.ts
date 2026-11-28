@@ -14,7 +14,7 @@ import { openTrace, type Log } from "../trace/index.js";
 import { loadWorkspace } from "../workspace/index.js";
 import { refreshTrapReport, type ReportRow } from "./report.js";
 
-const rulesVersion = 3;
+const rulesVersion = 4;
 
 async function inputFiles(directory: string, signal: AbortSignal): Promise<string[]> {
   signal.throwIfAborted();
@@ -114,10 +114,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const { values } = parseArgs({ options: { replay: { type: "boolean" }, run: { type: "string" } } });
     const mode = values.replay ? "replay" : "live";
     if (values.run && mode !== "replay") throw new Error("--run requires replay mode");
-    const result = await runTrapPack({ root: projectRoot, pack: join(projectRoot, "tests", "trap-pack"),
-      mode, runId: values.run, signal: new AbortController().signal });
+    const options = { root: projectRoot, pack: join(projectRoot, "tests", "trap-pack"), signal: new AbortController().signal };
+    const result = await runTrapPack({ ...options, mode, runId: values.run });
     if (result.modelIssue) console.error(result.modelIssue);
     console.log(`Results: ${result.resultPath}\nTrace: ${result.tracePath}\nManifest: ${result.manifestId}`);
+    if (mode === "live") {
+      const replay = await runTrapPack({ ...options, mode: "replay", runId: result.manifestId });
+      console.log(`Replay trace: ${replay.tracePath}`);
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Trap run failed");
     process.exitCode = 1;

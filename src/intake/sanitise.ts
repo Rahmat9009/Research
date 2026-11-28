@@ -1,7 +1,7 @@
 import { parse, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 
 export type Flag = { label: string; count: number };
-export type Sanitised = { text: string; flags: Flag[] };
+export type Sanitised = { text: string; flags: Flag[]; instructionText?: string };
 type Node = DefaultTreeAdapterMap["childNode"];
 type Appearance = { color: string; background: string };
 type StyleRule = { tag?: string; classes: string[]; ids: string[]; style: Map<string, string> };
@@ -120,11 +120,16 @@ export function sanitise(input: string, html = false, preserveWhitespace = false
   const document = html ? parse(normalised) : parseFragment(normalised);
   const rules = stylesheetRules(document);
   const text: string[] = [];
-  const visit = (node: Node, covered: boolean, parent: Appearance): void => {
+  const instructionText: string[] = [];
+  let hasButtonLabel = false;
+  const visit = (node: Node, covered: boolean, parent: Appearance, inButton = false): void => {
     if (node.nodeName === "#comment") { flag("HTML comments removed"); return; }
     if ("value" in node && node.nodeName === "#text") {
       const visible = removeZeroWidth(node.value.normalize("NFKC"));
-      if (!covered) text.push(visible);
+      if (!covered) {
+        text.push(visible);
+        if (!inButton) instructionText.push(visible);
+      }
       return;
     }
     if (!("attrs" in node)) return;
@@ -146,14 +151,19 @@ export function sanitise(input: string, html = false, preserveWhitespace = false
     if (!covered && hidden) flag(hiddenByRule ? "hidden HTML text removed (stylesheet rule)" : "hidden HTML text removed");
     const omit = covered || stripped || hidden || tag === "head";
     const paragraph = html && !omit && blocks.has(tag);
+    const button = !omit && !inButton && (tag === "button" || attrs.get("role")?.trim().toLowerCase() === "button");
+    hasButtonLabel ||= button;
     if (paragraph) text.push("\n");
-    for (const child of node.childNodes) visit(child, omit, appearance);
+    if (button || (paragraph && !inButton)) instructionText.push("\n");
+    for (const child of node.childNodes) visit(child, omit, appearance, inButton || button);
     if (tag === "template" && "content" in node) {
       for (const child of (node.content as DefaultTreeAdapterMap["documentFragment"]).childNodes) visit(child, true, appearance);
     }
     if (paragraph) text.push("\n");
+    if (button || (paragraph && !inButton)) instructionText.push("\n");
   };
   for (const node of document.childNodes) visit(node, false, { color: "#000000", background: "#ffffff" });
   const visible = text.join("");
-  return { text: preserveWhitespace ? visible : visible.trim(), flags: [...counts].map(([label, count]) => ({ label, count })) };
+  return { text: preserveWhitespace ? visible : visible.trim(), flags: [...counts].map(([label, count]) => ({ label, count })),
+    ...(hasButtonLabel ? { instructionText: instructionText.join("").trim() } : {}) };
 }

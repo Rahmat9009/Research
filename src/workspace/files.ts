@@ -6,12 +6,12 @@ export function missing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-export async function atomicWrite(path: string, text: string, signal: AbortSignal): Promise<void> {
+export async function atomicWrite(path: string, content: string | Uint8Array, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, text, { flag: "wx", signal });
+    await writeFile(temporary, content, { flag: "wx", signal });
     signal.throwIfAborted();
     await rename(temporary, path);
   } finally {

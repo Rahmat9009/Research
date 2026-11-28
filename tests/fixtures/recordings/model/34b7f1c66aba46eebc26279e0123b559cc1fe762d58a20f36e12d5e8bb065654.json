@@ -1,0 +1,27 @@
+{
+  "provider": "google",
+  "model": "gemini-3.5-flash-lite",
+  "recordedAt": "2026-11-28T12:44:13.690Z",
+  "responseId": "ncwKa-udBrmovdIPp7aXsQ4",
+  "object": {
+    "kind": "correction",
+    "resultsAffected": "unclear",
+    "changes": [
+      {
+        "location": "Supplementary Information file, Supplementary Figure 7 caption",
+        "quantity": "caption",
+        "scenario": "Supplementary Information file publication",
+        "unit": "text",
+        "oldValue": "incorrect",
+        "newValue": "corrected",
+        "quote": "The Supplementary Information file published with this Article contained an error where the caption of Supplementary Figure 7 was incorrect. This error has now been corrected in the Supplementary Information file that accompanies the original Article."
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 351,
+    "outputTokens": 141,
+    "totalTokens": 492
+  },
+  "costUsd": 0.0000915
+}

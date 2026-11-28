@@ -4,11 +4,14 @@
 npm install
 npm run agent:replay
 npm run export -- b
+npm run fixtures:freeze
 npm test
 ```
 
-Replay uses the shipped HTTP recordings and the default `replay-fixture-v1` model fixtures. The model fixtures were authored from the source recordings and use synthetic token counts. The archive covers the three papers cited by the sample briefs. The other 42 DOI lookups report `unresolved: not in recording`.
+Replay reads from `recordings/` or the directory set by `RECORDINGS_DIR`. Set `MODEL_NAME` to the model used for the original run. Missing model responses are unresolved, so the usual holds apply. Replay prints actual spend of `$0` and the original cost saved in the recordings it used.
 
-For `npm run agent` in live mode, set `MODEL_PROVIDER` to `openai`, `anthropic`, or `google`, then set `MODEL_NAME` and the selected provider’s API key. Set `MODEL_PRICE_INPUT_PER_MTOK` and `MODEL_PRICE_OUTPUT_PER_MTOK` in USD per million tokens. `MAX_RUN_USD` defaults to `1`. Live calls reserve budget for the request and its maximum response. If a dispatched request returns without token usage, the run accounts for the reservation and flags it as estimated in the trace. Replay prices default to zero and use the same budget settings when provided. To replay a different model’s recordings, set `MODEL_NAME` in your shell before running `npm run agent:replay`. The replay command uses the fixture model by default so you can keep your live model in `.env`.
+For `npm run agent` in live mode, set `MODEL_PROVIDER` to `openai`, `anthropic`, or `google`, then set `MODEL_NAME` and the selected provider’s API key. Set `MODEL_PRICE_INPUT_PER_MTOK` and `MODEL_PRICE_OUTPUT_PER_MTOK` in USD per million tokens. `MAX_RUN_USD` defaults to `1`. The agent checks a worst-case estimate before each call and reports costs from token usage on successful responses. A 401, 403, or 404 disables model calls for the rest of the run while scans and holds continue.
+
+`npm run fixtures:freeze` snapshots `recordings/http` and `recordings/model` into `tests/fixtures/recordings` after validating model recordings. The test suite reads the frozen snapshot. The current snapshot contains HTTP recordings and has an empty model archive.
 
 The agent saves holds and review records together in `state/store.json`. It writes proposed repairs under `staging/<brief id>/`, generates workspace charts from chart-marked evidence, and writes successful exports under `exports/`. Holds persist across runs. Each scan writes a JSONL trace under `traces/`.

@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BudgetExceeded, Interpreter, modelPrompt, modelRecordingSchema, promptHash } from "../src/agent/interpret.js";
+
+const credentials = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "test-only-placeholder",
+  MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2", MAX_RUN_USD: "0.02" };
+const input = { noticeType: "correction", doi: "10.1234/example", title: "Example",
+  text: "The corrected value is 0.8 instead of 1.1." };
+const providerId = "chatcmpl-test-response";
+const object = { kind: "correction", resultsAffected: "no", changes: [] };
+const actualUsage = { prompt_tokens: 123, completion_tokens: 45, total_tokens: 168 };
+
+function response(content = JSON.stringify(object), usage: { prompt_tokens: number; completion_tokens?: number } = actualUsage): Response {
+  return Response.json({ id: providerId, model: credentials.MODEL_NAME, created: 1,
+    choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }], usage });
+}
+
+test("records successful provider metadata and replays recorded cost without spending", async t => {
+  const signal = new AbortController().signal;
+  const fetch = t.mock.method(globalThis, "fetch", async () => response());
+  let payload: string | undefined;
+  let recordedPath: string | undefined;
+  const io = {
+    read: async (path: string) => {
+      assert.equal(path, recordedPath);
+      assert.ok(payload);
+      return payload;
+    },
+    write: async (path: string, content: string) => { recordedPath = path; payload = content; },
+  };
+  const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
+  const live = new Interpreter("in-memory", "live", signal, log, credentials, io);
+  assert.equal((await live.interpret(input)).status, "interpreted");
+  assert.ok(recordedPath?.endsWith(`${promptHash(credentials.MODEL_NAME, modelPrompt(input))}.json`));
+  assert.ok(payload);
+  const saved = modelRecordingSchema.parse(JSON.parse(payload));
+  assert.equal(saved.provider, "openai");
+  assert.equal(saved.model, credentials.MODEL_NAME);
+  assert.ok(!Number.isNaN(Date.parse(saved.recordedAt)));
+  assert.equal(saved.responseId, providerId);
+  assert.deepEqual(saved.usage, { inputTokens: 123, outputTokens: 45, totalTokens: 168 });
+  assert.deepEqual(saved.object, object);
+  assert.equal(saved.costUsd, 0.000213);
+  assert.equal(live.totalCost, saved.costUsd);
+  assert.ok(!payload.includes(credentials.OPENAI_API_KEY));
+  for (const field of ["provider", "model", "recordedAt"] as const) {
+    const { [field]: _removed, ...incomplete } = saved;
+    assert.equal(modelRecordingSchema.safeParse(incomplete).success, false);
+  }
+
+  const replay = new Interpreter("in-memory", "replay", signal, log,
+    { MODEL_PROVIDER: credentials.MODEL_PROVIDER, MODEL_NAME: credentials.MODEL_NAME, MAX_RUN_USD: "0" },
+    { ...io, write: async () => assert.fail("replay wrote a model recording") });
+  assert.equal((await replay.interpret(input)).status, "interpreted");
+  assert.equal(replay.totalCost, 0);
+  assert.equal(replay.recordedCost, saved.costUsd);
+  assert.equal(fetch.mock.callCount(), 1);
+
+  await assert.rejects(live.interpret({ ...input, text: "x".repeat(40_000) }), BudgetExceeded);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(live.totalCost, saved.costUsd);
+  assert.equal(log.mock.calls.filter(({ arguments: [event] }) => event === "write").length, 1);
+});
+
+const otherProviders = [
+  { provider: "anthropic", model: "claude-sonnet-4-6", key: "ANTHROPIC_API_KEY", inputTokens: 12, outputTokens: 5,
+    body: { id: "msg_from_provider", type: "message", role: "assistant", model: "claude-sonnet-4-6", stop_reason: "end_turn",
+      stop_sequence: null, usage: { input_tokens: 12, output_tokens: 5 }, content: [{ type: "text", text: JSON.stringify(object) }] },
+    responseId: "msg_from_provider" },
+  { provider: "google", model: "gemini-2.5-flash", key: "GOOGLE_GENERATIVE_AI_API_KEY", inputTokens: 12, outputTokens: 9,
+    body: { responseId: "gemini-response", usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 5, thoughtsTokenCount: 4 },
+      candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(object) }] }, finishReason: "STOP" }] },
+    responseId: "gemini-response" },
+];
+
+for (const { provider, model, key, body, inputTokens, outputTokens, responseId } of otherProviders) {
+  test(`${provider} records the token counts and response ID from its provider payload`, async t => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(body));
+    const write = t.mock.fn(async (_path: string, _content: string) => {});
+    const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, async () => {},
+      { ...credentials, MODEL_PROVIDER: provider, MODEL_NAME: model, [key]: credentials.OPENAI_API_KEY },
+      { read: async () => assert.fail("live attempted to read a model recording"), write });
+    assert.equal((await interpreter.interpret(input)).status, "interpreted");
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(write.mock.callCount(), 1);
+    const saved = modelRecordingSchema.parse(JSON.parse(write.mock.calls[0].arguments[1]));
+    assert.equal(saved.provider, provider);
+    assert.equal(saved.responseId, responseId);
+    assert.equal(saved.usage.inputTokens, inputTokens);
+    assert.equal(saved.usage.outputTokens, outputTokens);
+  });
+}
+
+const disabledRecordingIO = {
+  read: async () => assert.fail("live attempted to read a model recording"),
+  write: async () => assert.fail("failed call attempted to write a model recording"),
+};
+
+for (const status of [401, 403, 404]) {
+  test(`HTTP ${status} disables the model for the run and costs zero`, async t => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status }));
+    const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
+    const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, log, credentials, disabledRecordingIO);
+    const reason = `unresolved: model unavailable (HTTP ${status}, check MODEL_NAME and the API key)`;
+    assert.deepEqual(await interpreter.interpret(input), { status: "unresolved", reason });
+    assert.deepEqual(await interpreter.interpret({ ...input, title: "Another work" }), { status: "unresolved", reason });
+    assert.equal(interpreter.unavailableReason, reason);
+    assert.equal(interpreter.totalCost, 0);
+    assert.equal(fetch.mock.callCount(), 1);
+    const [attempt] = log.mock.calls;
+    assert.equal(attempt.arguments[0], "model_call");
+    assert.equal(attempt.arguments[1]?.cost, 0);
+    assert.equal(attempt.arguments[1]?.httpStatus, status);
+  });
+}
+
+test("malformed output, missing usage and transient provider errors never produce recordings or cost", async t => {
+  const replies = [response("not structured output"), response(undefined, { prompt_tokens: 123 }), new Response(null, { status: 503 })];
+  const fetch = t.mock.method(globalThis, "fetch", async () => replies.shift()!);
+  const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, async () => {}, credentials, disabledRecordingIO);
+  for (const reason of [/structured output failed/, /provider token usage unavailable/, /HTTP 503/]) {
+    const result = await interpreter.interpret(input);
+    assert.equal(result.status, "unresolved");
+    assert.match(result.reason, reason);
+  }
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(interpreter.totalCost, 0);
+  assert.equal(interpreter.unavailableReason, undefined);
+});

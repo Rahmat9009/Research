@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { userAgent } from "../config.js";
+import { recordingsDirectory, userAgent } from "../config.js";
 
 const allowedOrigins = new Set(["https://api.crossref.org", "https://www.ebi.ac.uk", "https://api.keenable.ai"]);
-const recordingDirectory = new URL("../../recordings/http/", import.meta.url);
 const nextRequestAt = new Map<string, number>();
 const requestIntervalMs = 1_000;
 const maxRetries = 3;
@@ -17,12 +17,12 @@ const credentialNames = new Set([
 
 export type HttpMode = "live" | "replay";
 type HttpEvent = { url: string; status: number | null; sha256: string | null; mode: HttpMode; reason?: string };
-const httpContext = new AsyncLocalStorage<{ mode: HttpMode; trace: (event: HttpEvent) => Promise<void>;
+const httpContext = new AsyncLocalStorage<{ mode: HttpMode; directory: string; trace: (event: HttpEvent) => Promise<void>;
   recorded: (url: string, hash: string) => Promise<void> }>();
 
 export function withHttpTrace<T>(mode: HttpMode, trace: (event: HttpEvent) => Promise<void>,
-  recorded: (url: string, hash: string) => Promise<void>, run: () => Promise<T>): Promise<T> {
-  return httpContext.run({ mode, trace, recorded }, run);
+  recorded: (url: string, hash: string) => Promise<void>, run: () => Promise<T>, directory = recordingsDirectory()): Promise<T> {
+  return httpContext.run({ mode, directory, trace, recorded }, run);
 }
 
 export function httpMode(): string {
@@ -104,7 +104,7 @@ export function redact(text: string, secrets: Set<string>): string {
 }
 
 export function checkedProviderFetch(origin: string, signal: AbortSignal,
-  preflight: (body: string) => void): typeof fetch {
+  preflight: (body: string) => void, onStatus?: (status: number) => void): typeof fetch {
   return async (input, init) => {
     ensureActive(signal);
     const request = new Request(input, init);
@@ -123,6 +123,7 @@ export function checkedProviderFetch(origin: string, signal: AbortSignal,
     try {
       response = await fetch(request, { signal: AbortSignal.any([signal, request.signal]), redirect: "error" });
       status = response.status;
+      onStatus?.(status);
       digest = sha256(new Uint8Array(await response.clone().arrayBuffer()));
     } catch {
       await traceHttp({ url: safeUrl.href, status, sha256: digest, mode: "live", reason: "provider request failed" });
@@ -144,7 +145,7 @@ function retryAfterMs(value: string | null): number {
   return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
 }
 
-async function readRecording(file: URL, url: string, signal?: AbortSignal): Promise<TextResponse> {
+async function readRecording(file: string, url: string, signal?: AbortSignal): Promise<TextResponse> {
   let text: string;
   try {
     text = await readFile(file, { encoding: "utf8", signal });
@@ -172,10 +173,11 @@ async function readRecording(file: URL, url: string, signal?: AbortSignal): Prom
   return { url, status: value.status, fetchedAt: value.fetchedAt, body: value.body, sha256: value.sha256 };
 }
 
-async function saveRecording(file: URL, response: TextResponse, signal?: AbortSignal): Promise<void> {
-  const temporary = new URL(randomUUID() + ".tmp", recordingDirectory);
+async function saveRecording(file: string, response: TextResponse, signal?: AbortSignal): Promise<void> {
+  const directory = dirname(file);
+  const temporary = join(directory, randomUUID() + ".tmp");
   try {
-    await mkdir(recordingDirectory, { recursive: true });
+    await mkdir(directory, { recursive: true });
     ensureActive(signal);
     await writeFile(temporary, JSON.stringify(response, null, 2) + "\n", { flag: "wx", signal });
     ensureActive(signal);
@@ -214,7 +216,8 @@ export async function getText(input: string | URL, { headers, signal }: Options 
     if (credential) secrets.add(credential);
   }
   const safeUrl = recordingUrl(url, secrets);
-  const file = new URL(sha256("GET " + safeUrl) + ".json", recordingDirectory);
+  const directory = httpContext.getStore()?.directory ?? recordingsDirectory();
+  const file = join(directory, "http", sha256("GET " + safeUrl) + ".json");
   const mode = httpMode();
   if (mode === "replay") {
     let response: TextResponse;

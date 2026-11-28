@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inheritedModel } from "../config.js";
+import { recordingsDirectory } from "../config.js";
 import { generateChart } from "../export/chart.js";
 import { exportBrief, type ExportResult } from "../export/index.js";
 import { withHttpTrace, type HttpMode } from "../net/http.js";
@@ -17,6 +17,7 @@ import { stageRepair } from "./stage.js";
 
 type Plan = { brief: Brief; reviews: Review[]; repairs: Decision[]; reasons: string[] };
 type BriefSummary = { briefId: string; decision: "held" | "review" | "unaffected"; reason: string; export: ExportResult };
+type ScanCounts = { doisScanned: number; scansUnresolved: number; noticesFound: number; interpretationsUnresolved: number };
 
 function addWorkspaceReview(plan: Plan): void {
   const { brief } = plan;
@@ -28,11 +29,14 @@ function addWorkspaceReview(plan: Plan): void {
 }
 
 async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: Interpreter, signal: AbortSignal,
-  log: Log): Promise<boolean> {
+  log: Log, counts: ScanCounts): Promise<void> {
   signal.throwIfAborted();
+  counts.doisScanned++;
   const discovery = await discoverNotices(entry.doi, signal);
+  counts.noticesFound += discovery.notices.length;
   await log("step", { step: "discover", doi: entry.doi, status: discovery.status, reason: discovery.reason, notices: discovery.notices });
   if (discovery.status === "unresolved") {
+    counts.scansUnresolved++;
     const reason = "unresolved: notice discovery for " + entry.doi + " — " + discovery.reason;
     for (const brief of entry.briefs) {
       const decisions = entry.rows.filter(row => row.brief_id === brief.id).map((row): Decision => ({ row, outcome: "review",
@@ -42,10 +46,10 @@ async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: I
         unresolvedItems: [reason] }));
       await log("decision", { doi: entry.doi, briefId: brief.id, outcome: "review", reason, hold });
     }
-    return true;
+    return;
   }
   const notice = selectNotice(discovery.notices);
-  if (!notice) return false;
+  if (!notice) return;
   const doi = notice.doi.toLowerCase();
   const type = noticeType(notice);
   for (const superseded of discovery.notices.filter(candidate => candidate !== notice)) {
@@ -55,7 +59,9 @@ async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: I
   const source = await fetchNoticeText(doi, entry.doi, signal);
   await log("step", { step: "fetch_notice", doi: entry.doi, noticeDoi: doi, status: source.status, attempts: source.attempts });
   let interpretation: Interpretation;
-  if (source.status === "text found" && source.verification === "verified") {
+  if (interpreter.unavailableReason) {
+    interpretation = { status: "unresolved", reason: interpreter.unavailableReason };
+  } else if (source.status === "text found" && source.verification === "verified") {
     const title = entry.title || workTitle(await getCrossrefWork(entry.doi, signal).catch(() => {
       signal.throwIfAborted();
       return undefined;
@@ -66,6 +72,7 @@ async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: I
     interpretation = { status: "unresolved", reason: "unresolved: " + (source.status === "text found" ? source.verification
       : source.status === "unresolved" ? source.reason : source.status) };
   }
+  if (interpretation.status === "unresolved") counts.interpretationsUnresolved++;
   await log("step", { step: "interpret", noticeDoi: doi, status: interpretation.status,
     ...(interpretation.status === "unresolved" ? { reason: interpretation.reason } : {}) });
   const unresolvedItems = interpretation.status === "unresolved" ? [interpretation.reason] :
@@ -101,24 +108,26 @@ async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpreter: I
       unresolvedItems: issues, verifiedQuote: retractionQuote }));
     if (type === "correction") plan.repairs.push(...reviewed.filter(decision => decision.outcome === "affected"));
   }
-  return interpretation.status === "unresolved";
 }
 
 export async function runAgent({ root, mode, signal, env = process.env }: {
   root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv;
-}): Promise<{ summaries: BriefSummary[]; tracePath: string; totalCost: number; unresolvedDois: number; error?: string }> {
+}): Promise<ScanCounts & { summaries: BriefSummary[]; tracePath: string; totalCost: number; recordedCost: number;
+  modelUnavailable?: string; error?: string }> {
   const { path: tracePath, log } = await openTrace(root, signal);
   await log("run_start", { mode });
   const summaries: BriefSummary[] = [];
   let interpreter: Interpreter | undefined;
-  let unresolvedDois = 0;
+  const counts: ScanCounts = { doisScanned: 0, scansUnresolved: 0, noticesFound: 0, interpretationsUnresolved: 0 };
   let failure: string | undefined;
   try {
+    const directory = recordingsDirectory(env, root);
+    const active = new Interpreter(join(directory, "model"), mode, signal, log, env);
+    interpreter = active;
     await withHttpTrace(mode, event => log("http_call", event),
       (url, sha256) => log("write", { type: "http_recording", url, sha256 }), async () => {
       const workspace = await loadWorkspace(root, signal);
       await log("step", { step: "load_workspace", briefs: workspace.briefs.length, dois: workspace.dois.size, issues: workspace.issues });
-      interpreter = new Interpreter(join(root, "recordings", "model"), mode, signal, log, env);
       const plans = new Map<string, Plan>();
       for (const brief of workspace.briefs) {
         const plan: Plan = { brief, reviews: [], repairs: [], reasons: [] };
@@ -126,7 +135,7 @@ export async function runAgent({ root, mode, signal, env = process.env }: {
         addWorkspaceReview(plan);
       }
       for (const entry of workspace.dois.values()) {
-        if (await scanDoi(entry, plans, interpreter, signal, log)) unresolvedDois++;
+        await scanDoi(entry, plans, active, signal, log, counts);
       }
 
       await withStoreLock(root, signal, async () => {
@@ -172,27 +181,32 @@ export async function runAgent({ root, mode, signal, env = process.env }: {
           summaries.push({ briefId: brief.id, decision, reason, export: result });
         }
       });
-    });
+    }, directory);
   } catch (error) {
     failure = error instanceof BudgetExceeded ? "budget exceeded" : signal.aborted ? "cancelled"
       : error instanceof Error ? error.message : "unresolved: unexpected run failure";
   }
   const totalCost = interpreter?.totalCost ?? 0;
-  await log("run_end", { status: failure ?? "completed", totalCost, unresolvedDois });
-  return { summaries, tracePath, totalCost, unresolvedDois, ...(failure ? { error: failure } : {}) };
+  const recordedCost = interpreter?.recordedCost ?? 0;
+  const modelUnavailable = interpreter?.unavailableReason;
+  await log("run_end", { status: failure ?? (modelUnavailable ? "model unavailable" : "completed"),
+    totalCost, recordedCost, modelUnavailable, ...counts });
+  return { summaries, tracePath, totalCost, recordedCost, modelUnavailable, ...counts, ...(failure ? { error: failure } : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const controller = new AbortController();
   const mode = process.argv.includes("--replay") ? "replay" : "live";
-  const env = mode === "replay" ? { ...process.env, ...inheritedModel } : process.env;
-  const result = await runAgent({ root: process.cwd(), mode, signal: controller.signal, env });
+  const result = await runAgent({ root: process.cwd(), mode, signal: controller.signal });
   for (const summary of result.summaries) {
     const output = summary.export.status === "exported" ? summary.export.status : `${summary.export.status} (${summary.export.reason})`;
     console.log(`${summary.briefId} | ${summary.decision} | ${summary.reason} | ${output}`);
   }
   if (result.error) console.error(result.error);
-  if (result.unresolvedDois) console.log(`Unresolved DOI scans: ${result.unresolvedDois}`);
-  console.log(`Trace: ${result.tracePath}\nTotal cost: $${result.totalCost.toFixed(8)}`);
-  if (result.error || result.summaries.some(summary => summary.export.status === "failed")) process.exitCode = 1;
+  if (result.modelUnavailable) console.error(result.modelUnavailable);
+  console.log(`DOIs scanned: ${result.doisScanned}\nscans unresolved: ${result.scansUnresolved}\nnotices found: ${result.noticesFound}\ninterpretations unresolved: ${result.interpretationsUnresolved}`);
+  console.log(`Trace: ${result.tracePath}`);
+  if (mode === "replay") console.log(`spent $0\nrecorded cost of the original run: $${result.recordedCost.toFixed(8)}`);
+  else console.log(`spent $${result.totalCost.toFixed(8)}`);
+  if (result.error || result.modelUnavailable || result.summaries.some(summary => summary.export.status === "failed")) process.exitCode = 1;
 }

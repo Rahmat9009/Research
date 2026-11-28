@@ -29,9 +29,9 @@ function crossrefUrl(path: string, params: Record<string, string> = {}): URL {
   return url;
 }
 
-export async function getCrossrefWork(doi: string, signal?: AbortSignal): Promise<Record<string, unknown> | undefined> {
+export async function getCrossrefWork(doi: string, signal?: AbortSignal, get = getText): Promise<Record<string, unknown> | undefined> {
   const url = crossrefUrl("/works/" + encodeURIComponent(doi.trim().toLowerCase()));
-  const response = await getText(url, { signal });
+  const response = await get(url, { signal });
   if (response.status === 404) return;
   requireSuccess(response);
   const work = record(parseJson(response).message);

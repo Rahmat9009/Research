@@ -10,6 +10,7 @@ import { fetchNoticeText } from "../src/sources/notices.js";
 import { articleText, stripMarkup } from "../src/sources/text.js";
 
 process.env.AGENT_MODE = "replay";
+process.env.RECORDINGS_DIR = fileURLToPath(new URL("./fixtures/recordings/", import.meta.url));
 process.env.CROSSREF_MAILTO = "";
 process.env.KEENABLE_API_KEY = "";
 
@@ -78,21 +79,51 @@ test("prefers Keenable page text to a Europe PMC abstract", async () => {
 });
 
 test("uses the Europe PMC abstract after both full-text attempts fail", async () => {
-  const { original, notices: [notice] } = expected[1];
-  // The replay corpus has the public Keenable recording only.
-  process.env.KEENABLE_API_KEY = "replay-test-key";
-  try {
-    const result = await fetchNoticeText(notice.doi, original);
-    assert.equal(result.status, "text found");
-    assert.equal(result.label, "abstract only");
-    assert.deepEqual(result.attempts, [
-      { source: "europepmc", outcome: "not in recording" },
-      { source: "keenable", outcome: "not in recording" },
-      { source: "europepmc", outcome: "text found" },
-    ]);
-  } finally {
-    process.env.KEENABLE_API_KEY = "";
-  }
+  const original = "10.9999/example-paper";
+  const noticeDoi = "10.9999/example-correction";
+  const search = `/europepmc/webservices/rest/search`;
+  const fullText = "/europepmc/webservices/rest/PMC123456/fullTextXML";
+  const crossref = "/works/" + encodeURIComponent(noticeDoi);
+  const publisher = "https://example.invalid/correction";
+  const abstract = `Correction to ${original}. The abstract lists the corrected value.`;
+  const seen: string[] = [];
+  const get: typeof getText = async input => {
+    const url = new URL(input);
+    seen.push(url.pathname);
+    let body = "";
+    let status = 200;
+    switch (url.pathname) {
+      case search:
+        assert.equal(url.searchParams.get("query"), `DOI:"${noticeDoi}"`);
+        body = JSON.stringify({ resultList: { result: [{ doi: noticeDoi, inEPMC: "Y", pmcid: "PMC123456",
+          abstractText: `<p>${abstract}</p>` }] } });
+        break;
+      case fullText:
+        status = 404;
+        break;
+      case crossref:
+        body = JSON.stringify({ message: { resource: { primary: { URL: publisher } } } });
+        break;
+      case "/v1/fetch/public":
+        assert.equal(url.searchParams.get("url"), publisher);
+        status = 503;
+        break;
+      default:
+        assert.fail(`Unexpected source path ${url.pathname}`);
+    }
+    return { url: url.href, status, body, fetchedAt: new Date().toISOString(), sha256: createHash("sha256").update(body).digest("hex") };
+  };
+  const result = await fetchNoticeText(noticeDoi, original, undefined, get);
+  assert.equal(result.status, "text found");
+  assert.equal(result.label, "abstract only");
+  assert.equal(result.verification, "verified");
+  assert.equal(result.text, abstract);
+  assert.deepEqual(seen, [search, fullText, crossref, "/v1/fetch/public"]);
+  assert.deepEqual(result.attempts, [
+    { source: "europepmc", outcome: "HTTP 404" },
+    { source: "keenable", outcome: "HTTP 503" },
+    { source: "europepmc", outcome: "text found" },
+  ]);
 });
 
 test("every HTTP recording uses an endpoint requested by the sources", async () => {
@@ -101,7 +132,7 @@ test("every HTTP recording uses an endpoint requested by the sources", async () 
     "https://www.ebi.ac.uk": /^\/europepmc\/webservices\/rest\/(?:search|PMC\d+\/fullTextXML)$/,
     "https://api.keenable.ai": /^\/v1\/fetch(?:\/public)?$/,
   };
-  const directory = fileURLToPath(new URL("../recordings/http/", import.meta.url));
+  const directory = join(process.env.RECORDINGS_DIR!, "http");
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     assert.ok(entry.isFile(), "unexpected entry in the HTTP recordings: " + entry.name);
     const recording = JSON.parse(await readFile(join(directory, entry.name), "utf8"));

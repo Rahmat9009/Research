@@ -1,6 +1,6 @@
 import project from "../package.json" with { type: "json" };
-
-export const inheritedModel = { MODEL_PROVIDER: process.env.MODEL_PROVIDER, MODEL_NAME: process.env.MODEL_NAME };
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 try {
   process.loadEnvFile();
@@ -12,3 +12,9 @@ try {
 
 export const projectName = project.name;
 export const userAgent = project.name + "/" + project.version;
+
+export const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+
+export function recordingsDirectory(env = process.env, root = projectRoot): string {
+  return resolve(root, env.RECORDINGS_DIR?.trim() || "recordings");
+}

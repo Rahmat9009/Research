@@ -35,12 +35,12 @@ function noticeText(
   return { source, url, httpStatus: status, fetchedAt, sha256, label, text };
 }
 
-async function fromEuropePmc(doi: string, attempts: Attempt[], signal?: AbortSignal): Promise<EuropePmcText> {
+async function fromEuropePmc(doi: string, attempts: Attempt[], get: typeof getText, signal?: AbortSignal): Promise<EuropePmcText> {
   const search = new URL("search", europePmc);
   search.searchParams.set("query", 'DOI:"' + doi.replace(/["\\]/g, "\\$&") + '"');
   search.searchParams.set("format", "json");
   search.searchParams.set("resultType", "core");
-  const response = await getText(search, { signal });
+  const response = await get(search, { signal });
   requireSuccess(response);
   const results = record(parseJson(response).resultList)?.result;
   if (!Array.isArray(results)) throw new Error("response is missing resultList.result");
@@ -61,7 +61,7 @@ async function fromEuropePmc(doi: string, attempts: Attempt[], signal?: AbortSig
     if (checkedPmcids.has(pmcid)) continue;
     checkedPmcids.add(pmcid);
     try {
-      const fullText = await getText(new URL(pmcid + "/fullTextXML", europePmc), { signal });
+      const fullText = await get(new URL(pmcid + "/fullTextXML", europePmc), { signal });
       requireSuccess(fullText);
       const text = articleText(fullText.body);
       if (readable(text)) return { fullText: noticeText(fullText, "europepmc", "full text", text) };
@@ -86,10 +86,10 @@ function landingPage(value: unknown): URL | undefined {
   if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) return url;
 }
 
-async function fromKeenable(doi: string, signal?: AbortSignal): Promise<NoticeText | undefined> {
+async function fromKeenable(doi: string, get: typeof getText, signal?: AbortSignal): Promise<NoticeText | undefined> {
   if (keenableAvailability.signal.aborted) throw new Error("Keenable disabled after HTTP 402");
 
-  const work = await getCrossrefWork(doi, signal);
+  const work = await getCrossrefWork(doi, signal, get);
   const primary = record(record(work?.resource)?.primary);
   const landing = landingPage(primary?.URL) ?? landingPage(work?.URL);
   if (!landing) return;
@@ -102,7 +102,7 @@ async function fromKeenable(doi: string, signal?: AbortSignal): Promise<NoticeTe
   const keenableSignal = signal ? AbortSignal.any([signal, keenableAvailability.signal]) : keenableAvailability.signal;
   let page: TextResponse;
   try {
-    page = await getText(endpoint, { headers, signal: keenableSignal });
+    page = await get(endpoint, { headers, signal: keenableSignal });
   } catch (error) {
     if (error instanceof Cancelled && !signal?.aborted && keenableAvailability.signal.aborted) {
       throw new Error("Keenable disabled after HTTP 402");
@@ -122,7 +122,7 @@ async function fromKeenable(doi: string, signal?: AbortSignal): Promise<NoticeTe
   if (readable(text)) return noticeText(page, "keenable", "page text", text);
 }
 
-async function verifyText(text: string, originalDoi: string, signal?: AbortSignal): Promise<boolean> {
+async function verifyText(text: string, originalDoi: string, get: typeof getText, signal?: AbortSignal): Promise<boolean> {
   const normalized = matchableText(text);
   const doi = matchableText(originalDoi);
   if (doi) {
@@ -132,7 +132,7 @@ async function verifyText(text: string, originalDoi: string, signal?: AbortSigna
     }
   }
   try {
-    const title = workTitle(await getCrossrefWork(originalDoi, signal));
+    const title = workTitle(await getCrossrefWork(originalDoi, signal, get));
     const normalizedTitle = title && matchableText(stripMarkup(title));
     return !!normalizedTitle && normalized.includes(normalizedTitle);
   } catch (error) {
@@ -145,6 +145,7 @@ export async function fetchNoticeText(
   noticeDoi: string,
   originalDoi: string,
   signal?: AbortSignal,
+  get = getText,
 ): Promise<NoticeTextResult> {
   const doi = noticeDoi.trim().toLowerCase();
   const attempts: Attempt[] = [];
@@ -156,12 +157,12 @@ export async function fetchNoticeText(
     const previousCount = attempts.length;
     try {
       if (source === "europepmc") {
-        const europePmcText = await fromEuropePmc(doi, attempts, signal);
+        const europePmcText = await fromEuropePmc(doi, attempts, get, signal);
         result = europePmcText.fullText;
         abstract = europePmcText.abstract;
         if (europePmcText.fullTextFailure) failures.push(europePmcText.fullTextFailure);
       } else {
-        result = await fromKeenable(doi, signal);
+        result = await fromKeenable(doi, get, signal);
       }
     } catch (error) {
       if (error instanceof Cancelled) throw error;
@@ -179,7 +180,7 @@ export async function fetchNoticeText(
   result ??= abstract;
   if (result) {
     attempts.push({ source: result.source, outcome: "text found" });
-    const verification = await verifyText(result.text, originalDoi, signal) ? "verified" : unverified;
+    const verification = await verifyText(result.text, originalDoi, get, signal) ? "verified" : unverified;
     return { ...result, status: "text found", verification, attempts };
   }
   if (failures.length) {

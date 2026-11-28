@@ -10,8 +10,9 @@
     "agent": "tsx src/agent/run.ts",
     "agent:replay": "tsx src/agent/run.ts --replay",
     "export": "tsx src/export/cli.ts",
+    "fixtures:freeze": "tsx src/fixtures/freeze.ts",
     "sources:check": "tsx src/sources/check.ts",
-    "test": "node --import tsx --test tests/sources.test.ts tests/agent.test.ts",
+    "test": "node --import tsx --test tests/sources.test.ts tests/agent.test.ts tests/model.test.ts",
     "typecheck": "tsc"
   },
   "devDependencies": {

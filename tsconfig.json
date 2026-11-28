@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests/sources.test.ts", "tests/agent.test.ts"]
+  "include": ["src", "tests/sources.test.ts", "tests/agent.test.ts", "tests/model.test.ts"]
 }

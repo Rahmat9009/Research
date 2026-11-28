@@ -1,9 +1,0 @@
-{
-  "object": null,
-  "usage": {
-    "inputTokens": 3443,
-    "outputTokens": 2048
-  },
-  "reason": "unresolved: model request or structured output failed",
-  "estimatedUsage": true
-}

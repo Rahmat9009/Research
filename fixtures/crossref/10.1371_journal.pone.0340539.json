@@ -2,7 +2,7 @@
   "requestedDoi": "10.1371/journal.pone.0340539",
   "url": "https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0340539&rows=100",
   "status": 200,
-  "fetchedAt": "2026-11-28T04:57:29.044Z",
+  "fetchedAt": "2026-11-28T05:43:37.571Z",
   "body": {
     "status": "ok",
     "message-type": "work-list",

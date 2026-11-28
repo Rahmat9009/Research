@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { record, retryAfterMs, writeFixture } from "./support.js";
 
 const originalDois = [
   "10.1038/s43247-024-01808-7",
@@ -23,39 +23,6 @@ try {
 const mailto = process.env.CROSSREF_MAILTO?.trim();
 if (!mailto) {
   console.warn("CROSSREF_MAILTO is empty. Using Crossref's lower-limit public pool.");
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-}
-
-function retryAfterMs(value: string | null): number {
-  if (!value) return 0;
-  if (/^\d+$/.test(value)) return Number(value) * 1_000;
-  const date = Date.parse(value);
-  return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
-}
-
-async function saveFixture(fixture: {
-  requestedDoi: string;
-  url: string;
-  status: number;
-  fetchedAt: string;
-  body: unknown;
-}): Promise<void> {
-  const name = `${fixture.requestedDoi.replaceAll("/", "_")}.json`;
-  const destination = new URL(name, fixtureDirectory);
-  const temporary = new URL(`.${name}.${crypto.randomUUID()}.tmp`, fixtureDirectory);
-  try {
-    await mkdir(fixtureDirectory, { recursive: true });
-    await writeFile(temporary, `${JSON.stringify(fixture, null, 2)}\n`, "utf8");
-    await rename(temporary, destination);
-  } catch {
-    await rm(temporary, { force: true }).catch(() => undefined);
-    throw new Error("could not save fixture");
-  }
 }
 
 async function fetchUpdates(requestedDoi: string): Promise<unknown> {
@@ -91,7 +58,8 @@ async function fetchUpdates(requestedDoi: string): Promise<unknown> {
       } catch {
         throw new Error(signal.aborted ? "request timed out" : "response was not valid JSON");
       }
-      await saveFixture({ requestedDoi, url: fixtureUrl, status, fetchedAt, body });
+      const name = `${requestedDoi.replaceAll("/", "_")}.json`;
+      await writeFixture(fixtureDirectory, name, { requestedDoi, url: fixtureUrl, status, fetchedAt, body });
       return body;
     }
 

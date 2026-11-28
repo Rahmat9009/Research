@@ -8,6 +8,7 @@
   },
   "scripts": {
     "spike:crossref": "tsx src/spikes/crossref.ts",
+    "spike:notices": "tsx src/spikes/notices.ts",
     "typecheck": "tsc"
   },
   "devDependencies": {

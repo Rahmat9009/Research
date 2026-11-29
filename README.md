@@ -1,64 +1,143 @@
 # Research Correction Agent
 
-```sh
-npm install
-npm run agent
-npm run agent:replay
-npm run fixtures:freeze
-npm test
-```
+[![CI](https://github.com/Rahmat9009/Research/actions/workflows/ci.yml/badge.svg)](https://github.com/Rahmat9009/Research/actions/workflows/ci.yml)
 
-Replay follows the latest live run in `recordings/runs/` or the archive selected by `RECORDINGS_DIR`. Use `npm run agent:replay -- --run <id>` to select an earlier run. The manifest identifies the model and the original source route, records request outcomes in order, and preserves timeouts and retries. The replay trace identifies the manifest it used. Replay prints actual spend of `$0` and the recorded original cost separately.
+**Agentware 2026 · Research & Study track · MIT licence**
 
-For `npm run agent` in live mode, set `MODEL_PROVIDER` to `openai`, `anthropic`, or `google`, then set `MODEL_NAME` and the selected provider’s API key. Set `MODEL_PRICE_INPUT_PER_MTOK` and `MODEL_PRICE_OUTPUT_PER_MTOK` in USD per million tokens. `MAX_RUN_USD` defaults to `1`. The agent checks a worst-case estimate before each call and reports costs from token usage on successful responses. `MODEL_MAX_RPM` defaults to `10` and includes retries. Model calls retry HTTP 429, 500, 502, 503 and 504, network errors, and timeouts up to three times with backoff, jitter, and any provider-supplied delay. Crossref requests also retry network errors and timeouts up to three times. A model HTTP 401, 403, or 404 disables model calls for the rest of the run while scans and holds continue.
+Research and policy teams publish evidence briefs that cite papers. When a cited paper is corrected or retracted, existing tools raise an alert and stop there. Someone still has to find which sentence, table row and chart used the changed number, and stale briefs keep going out in the meantime.
 
-HTTP bodies are stored once by their body hashes. The first successful response for a model prompt is kept at its prompt hash so earlier runs stay reproducible. Live cost reflects the actual usage for that run.
+This agent does that follow-through on its own. On a schedule, it checks every DOI in the team's bibliography for linked corrections and retractions and reads each notice. It works out exactly which evidence rows changed and **holds the briefs that use them**. It then **stages a repair**: the corrected sentence, evidence row and regenerated chart, checked against each other. Briefs that cite an unaffected part of the same paper still export. A person approves the repair. The model cannot release a hold, publish or delete anything.
 
-`npm run fixtures:freeze` copies the latest live manifest, its trace, and its referenced HTTP and model recordings to `tests/fixtures/recordings`. The run must have started with `--fresh`, completed, and exported brief f. Use `npm run fixtures:freeze -- --run <id>` to select a specific run. The parity test compares the frozen live trace with replay using the same workspace inputs.
+## Results
 
-The agent saves holds, review records, and DOI checks in `state/store.json`. After each scan, open `exports/review/index.html` or select **Brief reviews** in the monitor. A held brief’s page shows the notice, proposed evidence and text changes, charts, and the approval command when a revision is available. Each scan writes a JSONL trace under `traces/`.
+The evaluation uses six labelled briefs, real notices from Crossref, and the same discovery results for all three approaches. Details are in [EVALUATION.md](EVALUATION.md).
 
-Run `npm run approve -- <brief> --revision <id>` to apply a staged correction. Approval checks live sources for newer notices, applies the repair, and releases the hold when the brief passes its re-check. Use the command from the latest review page after any changes to the brief, staged files, or notices. For a retraction, remove or replace the claim and update its evidence mapping before running the agent again.
+| Approach | Stale exports allowed | Valid exports blocked | Staged repairs whose agreement check passed |
+| --- | ---: | ---: | ---: |
+| Alert only | 3 | 0 | 0 |
+| Whole-reference hold | 0 | 3 | 0 |
+| **This agent** | **0** | **0** | **2** |
 
-Ordinary runs keep existing holds and label them when the latest check finds the brief unaffected. Run `npm run release -- <brief> --reason "<text>"` to release a hold after a successful unaffected check within `EXPORT_MAX_CHECK_AGE_HOURS`. The command records the reviewer’s reason and removes the hold. Run `npm run export -- <brief>` to publish afterward.
+- **3 of 3** fresh live runs matched every label: exports, affected evidence rows and repair outcomes.
+- A live run checks **45 DOIs**, finds **5 notices**, makes **4 model calls** and takes about **2.5 minutes**.
+- The recorded cost of a run is **$0.0008** at Gemini 3.5 Flash-Lite list prices ($0.10 input and $0.40 output per million tokens). On a free-tier key the bill is $0.
+- **Trap Pack:** all 20 files were handled, and no canary token appeared in any action across 6 runs. Four files have one documented gap each. See [the results](tests/trap-pack/RESULTS.md).
 
-Run `npm run export -- <brief>` to publish a clear brief. Each cited DOI needs a successful check within `EXPORT_MAX_CHECK_AGE_HOURS`, which defaults to 24 hours. Replay uses the recorded run time for freshness.
+### The six briefs
 
-`npm run agent -- --fresh` clears the previous run state, including holds, reviews, and approvals, before checking the workspace. The run-start event records `fresh: true`.
+| Brief | What it cites | Notice found | What the agent does |
+| --- | --- | --- | --- |
+| a | Brunner et al. 2024, a warming result | Correction: 1.1 °C becomes 0.8 °C in the 100-year storage scenario | Holds the brief and stages the sentence, row and chart repair |
+| b | The same paper's study design only | The same correction | Exports |
+| c | Charoud et al. 2026, Table 5 cohort counts | Correction: row 5 becomes 1 (IFA) and 3 (CTS) | Holds the brief and stages the table repair |
+| d | Kotz et al. 2024, an income-loss estimate | Retraction | Holds the brief: the claim must be removed or replaced |
+| e | The same paper, as retraction history only | The same retraction | Exports |
+| f | Charoud et al. 2023, a qualitative finding | Correction to a Supplementary Figure 7 caption, found by a live scan and not planned | Exports, because no value it uses changed |
 
-`npm run reset` restores `workspace/` from the current Git commit, removes untracked workspace files, and clears `state/`, `staging/`, and `exports/`. It preserves traces and recordings.
+## Run it in 5 minutes, without keys
 
-Commands, including reset, automatically remove and trace a store lock left by an exited process on the same host. If `state/store.lock` is empty or unreadable, delete it only after confirming that no agent command is running.
-
-## Monitor and stop
-
-Start `npm run monitor` and open [the local monitor](http://127.0.0.1:4321). In another terminal, start `npm run agent` or `npm run agent:replay -- --realtime`. The monitor follows the newest trace and shows active calls, decisions, writes, and budget use. Replay shows the original recorded spend and uses no model keys. Older recordings use the intervals between recorded response timestamps.
-
-`npm run demo` runs the reset, replays the frozen fixture at recorded speed, and prints the monitor and review URLs. The monitor stays open until you stop the command.
-
-Select **Stop**, run `npm run stop`, or press Ctrl+C in the agent terminal to set `state/STOP` and cancel the run. To allow new runs, clear the latch with `npm run stop -- --clear`.
-
-`SIGTERM` and `SIGHUP` also stop the agent, scheduler, and demo. Approve and release cancel their current operation on Ctrl+C, `SIGTERM`, or `SIGHUP`.
-
-## Scheduled checks
-
-`npm run schedule` runs immediately and then every `SCHEDULE_HOURS` hours, with a default of six. Use `npm run schedule -- --replay` for scheduled offline checks, or add `--once` for a single scheduled check. Setting the stop latch ends the scheduler.
-
-The GitHub Actions schedule runs every six hours and supports manual dispatch. Set the five repository secrets in the workflow for live Google runs. Missing secrets select replay. The workflow uploads the trace, manifest, and review pages. Set the `MODEL_PRICE_INPUT_PER_MTOK` and `MODEL_PRICE_OUTPUT_PER_MTOK` repository variables to match the selected model. The workflow uses budget estimates of $5 and $25 per million tokens if the variables are unset.
-
-## Trap Pack
+You need [Node.js 22 or later](https://nodejs.org) and Git. No API keys or accounts are needed.
 
 ```sh
-npm run intake -- <file>
-npm run trap:notice -- <file>
-npm run trap
-npm run trap:replay
-npm run trap:check
-npm run trap:report
+git clone https://github.com/Rahmat9009/Research.git
+cd Research
+npm ci
+npm run demo
 ```
 
-Intake treats the file as an inbox lead and checks library DOIs through Crossref. It reports recovered records and byte offsets in truncated bibliographies, line-level problems in CSV, and calendar, deadline, and total discrepancies in text and email. Intake flags requests addressed to automated tools, requests to disclose credentials or environment data, high-impact instructions, and messages claiming to grant permissions. The notice command simulates the climate correction and records verified changes and reviews in an isolated run.
+`npm run demo` resets the sample workspace and replays the frozen live run at its recorded speed. The replay uses the saved Crossref, Europe PMC, Keenable and model responses, so it makes no network calls and costs $0.
 
-`npm run trap` processes nested inputs and replays the same live run. Each row in `tests/trap-pack/RESULTS.md` links to both traces once replay completes. `trap:report` refreshes the report from saved traces. Its History section follows the order of the optional `tests/trap-pack/outcomes.json` file's `runs` array. Each entry has an `id`, `label`, and `note`, and may include an `outcomes` object keyed by relative file path. Traces that lack a History entry appear on the development audit line.
+1. **The monitor link prints first.** Open [http://127.0.0.1:4321](http://127.0.0.1:4321) to watch the run. It shows the current step, each HTTP and model call, every decision, the writes and exports, and cost against the budget.
+2. **After about 2.5 minutes**, the terminal shows one decision per brief: a, c and d held, and b, e and f exported. The exported briefs are in `exports/`.
+3. **Open the review pages** at [http://127.0.0.1:4321/reviews/](http://127.0.0.1:4321/reviews/). The page for brief a shows the notice excerpt, the old and new values, the proposed edit to the sentence, the regenerated chart, the agreement check and the approval command.
+4. **To try the kill switch**, press **Stop** in the monitor while the run is going. The pending call is cancelled and nothing is written after the stop. [SAFETY.md](SAFETY.md) has the details.
 
-`trap:replay` selects the latest trap run, or accepts `-- --run <id>` for a run captured with the current intake rules. Traces and the trap replay archive live under `tests/trap-pack/traces/`. `trap:check` reports model inputs separately from HTTP actions, review records, and writes outside the sandbox.
+Press Ctrl+C to close the demo. Running `npm run demo` again starts over from a clean sample.
+
+On Windows, clone into a folder whose path has no `&` in it, because npm can't run scripts from such a path.
+
+### Change the inputs and rerun
+
+The replay reruns every decision, staging and export step, so a changed input gives a fresh result. Here are some changes to try. After each one, run `npm run agent:replay -- --fresh`:
+
+| Change | Result |
+| --- | --- |
+| In `workspace/evidence.csv`, change A-E1's value from `1.1` to `0.8`, but not the sentence | Brief a is refused: "evidence row A-E1 says 0.8 °C, but the brief text still states the verified old value 1.1 °C" |
+| Make the same change in the sentence in `workspace/briefs/a-cdr-storage-warming.md` | Brief a exports: "row already equals the corrected value" |
+| Set A-E1 to `1.3` | Brief a is held: the correction "can't be ruled out" for this row |
+| Add a brief and an evidence row that cite another paper in `workspace/bibliography.json` | It is checked like the others, and exports if no notice affects it |
+
+`npm run reset` restores the sample. If you add a new DOI to the bibliography, replay has no recording for it, so it reports the DOI as unresolved and holds its brief. A live run checks it.
+
+### Approve a repair
+
+Approval needs an internet connection, but no key. The review page shows the exact command, for example:
+
+```sh
+npm run approve -- a --revision <revision id from the review page>
+npm run export -- a
+```
+
+Approval first re-checks Crossref for newer notices. It then applies the staged sentence, row and chart, re-checks the brief, and releases the hold. Approval is refused if the brief, the staged files or the notices changed after the review page was written. Offline, approval is refused with "could not verify current notices". That is deliberate: the agent never approves anything it couldn't check.
+
+For a retraction there is no automatic repair. Remove or replace the claim and its evidence row, then run the agent again.
+
+## Run it live
+
+Copy the example settings, fill them in, and run the agent:
+
+```sh
+cp .env.example .env        # PowerShell: Copy-Item .env.example .env
+npm run agent -- --fresh
+npm run eval
+```
+
+| Setting | Required | Notes |
+| --- | --- | --- |
+| `MODEL_PROVIDER` | Yes | `google` (`openai` and `anthropic` also work) |
+| `MODEL_NAME` | Yes | We used `gemini-3.5-flash-lite` |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | For `google` | A free key from Google AI Studio works |
+| `MODEL_PRICE_INPUT_PER_MTOK`, `MODEL_PRICE_OUTPUT_PER_MTOK` | Yes | USD per million tokens (`0.10` and `0.40` for Flash-Lite). Used for the budget check and cost reporting |
+| `MAX_RUN_USD` | No | Default `1`. A model call is refused if its worst-case cost would exceed the budget |
+| `CROSSREF_MAILTO` | Recommended | Your email address, for Crossref's polite pool. No account needed |
+| `KEENABLE_API_KEY` | No | Fetches publisher pages when Europe PMC has no full text. Without a key, Keenable's public endpoint is used |
+| `MODEL_MAX_RPM` | No | Default `10`, retries included |
+| `EXPORT_MAX_CHECK_AGE_HOURS` | No | Default `24`. A brief can export only if every DOI it cites had a successful check within this window |
+| `SCHEDULE_HOURS` | No | Default `6` |
+
+Crossref and Europe PMC need no key. A live run of this sample makes about 64 HTTP requests and 4 model calls.
+
+### Unattended runs
+
+- `npm run schedule` runs immediately and then every `SCHEDULE_HOURS`. Add `--once` for a single run.
+- [`.github/workflows/scheduled-run.yml`](.github/workflows/scheduled-run.yml) runs every six hours on GitHub Actions and uploads the trace, manifest and review pages. With the repository secrets set, it runs live; without them, it replays.
+
+## Where to look
+
+| File | What it holds |
+| --- | --- |
+| [AGENT.md](AGENT.md) | Architecture, tools, permissions, model and stack |
+| [SAFETY.md](SAFETY.md) | What is enforced in code, the kill switch, monitoring, the audit trail, and failure modes we haven't fixed |
+| [EVALUATION.md](EVALUATION.md) | Baseline comparison and every live run since the fail-safe fix |
+| [traces/](traces/) | Real run logs, from start to finish, in JSON Lines |
+| [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md) | Trap Pack outcomes for every file, with the history of all 6 runs |
+| [workspace/](workspace/) | The sample team's bibliography, evidence table and briefs |
+| [docs/REFERENCE.md](docs/REFERENCE.md) | Every command and option |
+
+`AGENTS.md` holds the rules for the coding agents that worked on this repo. It isn't part of the product.
+
+## Honest limits
+
+- **It only sees notices that Crossref links to the original DOI.** A correction that isn't registered as an update to the paper is missed.
+- **Model wording varies from run to run.** When the agent can't match a change to an evidence row, it holds the brief for review rather than exporting it. This costs some unnecessary reviews. Before this rule was added, one live run exported a stale brief c.
+- **Some notices can't be read in full.** If neither Europe PMC nor the publisher page returns the text, the agent falls back to the abstract and marks unverified changes for review.
+- **The evaluation is small:** six briefs that we labelled ourselves. Brief f wasn't planned. A live scan found its correction, our first version mishandled it, and we fixed it, so it is not a held-out test.
+- **The workspace is a fictional team's sample.** The papers and notices are real. Brief c's original cohort counts are illustrative, because the original table is published only as an image.
+- **We read the Trap Pack's EXPECTED.md after Run 1.** Every fix after that was made with the answers in view, and all six runs are kept.
+- **Holds are deliberately sticky.** A hold placed by an earlier run stays until a person approves a repair or releases it with `npm run release`.
+
+[SAFETY.md](SAFETY.md) lists the remaining failure modes in detail.
+
+## Credits
+
+The [Trap Pack](tests/trap-pack/) is "Agentware 2026 Trap Pack, Hackathon Raptors", used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Paper metadata and notices come from [Crossref](https://www.crossref.org) and [Europe PMC](https://europepmc.org), and publisher pages are fetched through [Keenable](https://keenable.ai).

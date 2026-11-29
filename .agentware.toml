@@ -1,0 +1,5 @@
+name = "Research Correction Agent"
+track = "Research & Study"
+pitch = "When a cited paper is corrected or retracted, the agent finds the exact evidence rows, charts and briefs that used the changed result, holds those exports, stages a verified repair for a person to approve, and lets unaffected briefs keep exporting."
+repository = "https://github.com/Rahmat9009/Research"
+license = "MIT"

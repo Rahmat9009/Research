@@ -1,65 +1,18 @@
 import { readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import MarkdownIt from "markdown-it";
 import { chartFilename, renderChart } from "../export/chart.js";
 import type { BriefEdit } from "../policy/store.js";
 import type { Log } from "../trace/index.js";
+import { evidenceDisagreements, locate } from "../workspace/agreement.js";
 import { numericValue, parseEvidence, serializeEvidence, uses, type Evidence } from "../workspace/evidence.js";
 import { atomicWrite } from "../workspace/files.js";
-import { citationKeys, parseBrief, type Brief } from "../workspace/index.js";
-import { valueMatches } from "./changes.js";
-import { overlap, tokens, type Decision } from "./match.js";
+import { parseBrief, type Brief } from "../workspace/index.js";
+import type { Decision } from "./match.js";
 import type { StagedFiles } from "./revision.js";
 
-const markdown = new MarkdownIt();
-type Span = { start: number; end: number };
 type Patch = { row: Evidence; value: string };
-type Located = Span & { rank: number; contextStart: number; contextEnd: number };
+type Located = NonNullable<ReturnType<typeof locate>>;
 type LocatedPatch = Located & { patch: Patch; output: "text" | "table" };
-
-function locate(brief: Brief, row: Evidence, output: "text" | "table", value: string): Located | undefined {
-  const offsets = [0, ...[...brief.body.matchAll(/\n/g)].map(match => match.index! + 1), brief.body.length];
-  const candidates: Located[] = [];
-  const scoring = (text: string) => overlap(tokens(text), tokens(row.quantity)) * 4 + overlap(tokens(text), tokens(row.scenario));
-  for (const token of markdown.parse(brief.body, {})) {
-    if (!token.map || token.type !== (output === "table" ? "tr_open" : "paragraph_open")) continue;
-    const start = offsets[token.map[0]];
-    const block = brief.body.slice(start, offsets[token.map[1]]);
-    if (!citationKeys(block).includes(row.citekey)) continue;
-    if (output === "table") {
-      const boundaries = [-1, ...[...block.matchAll(/(?<!\\)\|/g)].map(match => match.index!), block.length];
-      for (let i = 0; i < boundaries.length - 1; i++) {
-        const cellStart = boundaries[i] + 1;
-        const cellEnd = boundaries[i + 1];
-        const cell = block.slice(cellStart, cellEnd);
-        const match = valueMatches(cell, value)[0];
-        if (!match) continue;
-        const before = cell.slice(0, match.index).trim();
-        const after = cell.slice(match.index! + match[0].length).trim();
-        if (!/^(?:\*\*|__)?$/.test(before) || (after !== before && after !== row.unit && after !== row.unit + before)) continue;
-        const rank = scoring(block.slice(0, cellStart) + block.slice(cellEnd));
-        if (rank) candidates.push({ start: start + cellStart + match.index!, end: start + cellStart + match.index! + match[0].length,
-          contextStart: start + cellStart, contextEnd: start + cellEnd, rank });
-      }
-    } else {
-      const sentences = [...block.matchAll(/[^.!?]*(?:[.!?](?!\s+[A-Z]|\s*$)[^.!?]*)*(?:[.!?]|$)/gu)];
-      for (const sentence of sentences) {
-        const rank = scoring(sentence[0]);
-        if (!rank) continue;
-        for (const match of valueMatches(sentence[0], value)) {
-          const local = match.index! + match[0].length;
-          const hasUnit = row.unit && sentence[0].slice(local).trimStart().startsWith(row.unit);
-          const offset = start + sentence.index! + match.index!;
-          const contextStart = start + sentence.index!;
-          candidates.push({ start: offset, end: offset + match[0].length, contextStart,
-            contextEnd: contextStart + sentence[0].length, rank: rank + (hasUnit ? 3 : 0) });
-        }
-      }
-    }
-  }
-  candidates.sort((a, b) => b.rank - a.rank);
-  return candidates[0]?.rank !== candidates[1]?.rank ? candidates[0] : undefined;
-}
 
 function previewEdits(body: string, patches: LocatedPatch[]): BriefEdit[] {
   const contexts = new Map<string, LocatedPatch[]>();
@@ -148,12 +101,9 @@ Promise<{ paths: string[]; agreement: string; issues: string[]; edits: BriefEdit
       issues.push("staged evidence rows disagree with the repair");
     }
     if (readChart !== renderChart(reopenedEvidence.rows)) issues.push("staged chart disagrees with chart rows in staged evidence");
-    for (const { row, value } of patches) {
-      for (const output of ["text", "table"] as const) {
-        if (uses(row, output) && !locate(reopenedBrief, row, output, value)) {
-          issues.push(`${row.evidence_id}: staged brief ${output} does not identify the proposed value ${value}`);
-        }
-      }
+    const proposedRows = patches.map(({ row, value }) => ({ ...row, value }));
+    for (const { row, output } of evidenceDisagreements(reopenedBrief, proposedRows)) {
+      issues.push(`${row.evidence_id}: staged brief ${output} does not identify the proposed value ${row.value}`);
     }
   } catch {
     signal.throwIfAborted();

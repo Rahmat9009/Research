@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { workspaceHash } from "../agent/revision.js";
 import { configuredHours } from "../config.js";
 import { runIdSchema } from "../recordings/index.js";
+import { evidenceDisagreements } from "../workspace/agreement.js";
 import type { Brief } from "../workspace/index.js";
 import { findBriefCheck, findHold, heldReviews, type BriefCheck, type Store } from "./store.js";
 
@@ -13,7 +14,8 @@ export function holdReason(brief: Brief, store: Store, check = findBriefCheck(st
   if (check?.outcome === "held") return check.reason;
   const existing = `held: existing hold from run ${hold.runId ?? "unknown"} (${hold.reason}).`;
   if (check?.outcome === "unaffected") {
-    const action = heldReviews(store, brief.id).some(review => review.kind === "retraction")
+    const action = evidenceDisagreements(brief).length ? "The current brief disagrees with its evidence."
+      : heldReviews(store, brief.id).some(review => review.kind === "retraction")
       ? "A retraction hold requires removing or replacing the claim and a fresh check."
       : "This run found the brief unaffected; a reviewer can release it.";
     return `${existing} ${action}`;
@@ -30,6 +32,8 @@ export function releaseBlock(brief: Brief, store: Store, check: BriefCheck | und
   if (brief.issues.length) return "the current brief or evidence has unresolved workspace issues";
   if (check.workspaceHash !== workspaceHash(brief)) return "the brief or its evidence changed since the latest check";
   if (check.outcome !== "unaffected") return `the latest check found the brief ${check.outcome} (${check.reason})`;
+  const disagreement = evidenceDisagreements(brief)[0];
+  if (disagreement) return disagreement.reason;
   const hours = configuredHours(env, "EXPORT_MAX_CHECK_AGE_HOURS", 24);
   if (Date.now() - Date.parse(check.observedAt) > hours * 3_600_000) {
     return `the latest successful check is older than ${hours} ${hours === 1 ? "hour" : "hours"}`;

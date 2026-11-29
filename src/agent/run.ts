@@ -15,7 +15,7 @@ import { loadBriefs, loadWorkspace } from "../workspace/index.js";
 import { clearState, stateDirectory } from "../workspace/state.js";
 import { BudgetExceeded, Interpreter } from "./interpret.js";
 import { registerRevision, workspaceHash } from "./revision.js";
-import { planBrief, scanCounts, scanDoi, type Plan, type ScanCounts } from "./scan.js";
+import { addEvidenceReview, planBrief, scanCounts, scanDoi, type Plan, type ScanCounts } from "./scan.js";
 import { stageRepair } from "./stage.js";
 import { assertStopCleared, checkStop, requestStop, stopped, watchStop } from "./stop.js";
 
@@ -128,6 +128,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
         for (const [doi, check] of checks) recordCheck(store, doi, check);
         const findings = new Map<string, BriefCheck>();
         for (const plan of plans.values()) {
+          addEvidenceReview(plan);
           const finding = briefFinding(plan, checks, id, manifest.startedAt);
           findings.set(plan.brief.id, finding);
           recordBriefCheck(store, plan.brief.id, finding);

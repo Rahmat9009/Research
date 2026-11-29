@@ -6,6 +6,7 @@ import { configuredHours } from "../config.js";
 import { holdReason } from "../policy/holds.js";
 import type { BriefCheck, Store } from "../policy/store.js";
 import type { Log } from "../trace/index.js";
+import { evidenceDisagreements } from "../workspace/agreement.js";
 import { uses } from "../workspace/evidence.js";
 import { atomicWrite } from "../workspace/files.js";
 import type { Brief } from "../workspace/index.js";
@@ -21,7 +22,9 @@ export function lastSuccessfulCheck(brief: Brief, store: Store): string | undefi
 
 export function exportBlock(brief: Brief, store: Store, env: NodeJS.ProcessEnv, check?: BriefCheck, now = Date.now()): string | undefined {
   const held = holdReason(brief, store, check);
-  if (held) return held;
+  if (held && check?.outcome === "held") return held;
+  const disagreements = evidenceDisagreements(brief).map(issue => issue.reason).filter(reason => !held?.includes(reason));
+  if (held || disagreements.length) return [held, ...disagreements].filter(Boolean).join("; ");
   if (brief.issues.length) return brief.issues.map(issue => issue.reason).join("; ");
   if (!brief.dois.length) return;
   const hours = configuredHours(env, "EXPORT_MAX_CHECK_AGE_HOURS", 24);

@@ -16,7 +16,7 @@ import { atomicWrite, missing } from "../workspace/files.js";
 import { loadWorkspace } from "../workspace/index.js";
 import { Interpreter } from "./interpret.js";
 import { readStagedFiles, revisionId, staleApproval, workspaceHash } from "./revision.js";
-import { noticeFingerprint, planBrief, scanCounts, scanDoi } from "./scan.js";
+import { addEvidenceReview, noticeFingerprint, planBrief, scanCounts, scanDoi } from "./scan.js";
 import { assertStopCleared } from "./stop.js";
 
 const revisionPattern = /^[a-f0-9]{64}$/;
@@ -159,6 +159,7 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
                 if (check?.checkedAt) checks.set(doi, check);
               }
             }, directory, recording, undefined, { log: trace.log });
+          addEvidenceReview(plan);
           if (checks.size !== dois.length || plan.reviews.some(review => review.hold || review.unresolvedItems.length)) {
             throw new Error("approval refused: re-check did not find the brief unaffected");
           }

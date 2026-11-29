@@ -1,15 +1,16 @@
-import { makeReview } from "../policy/reviews.js";
+import { evidenceReview, makeReview } from "../policy/reviews.js";
 import type { DoiCheck, Review } from "../policy/store.js";
 import { sha256 } from "../recordings/index.js";
 import { discoverNotices, getCrossrefWork, workTitle, type Notice } from "../sources/crossref.js";
 import { fetchNoticeText } from "../sources/notices.js";
 import { normalizeText } from "../sources/text.js";
 import type { Log } from "../trace/index.js";
+import { evidenceDisagreements, type EvidenceDisagreement } from "../workspace/agreement.js";
 import type { Brief, DoiEntry } from "../workspace/index.js";
 import type { Interpreter, Interpretation } from "./interpret.js";
 import { matchNotice, noticeType, selectNotice, type Decision } from "./match.js";
 
-export type Plan = { brief: Brief; reviews: Review[]; repairs: Decision[]; reasons: string[] };
+export type Plan = { brief: Brief; reviews: Review[]; repairs: Decision[]; reasons: string[]; disagreements: EvidenceDisagreement[] };
 export type ScanCounts = { doisScanned: number; scansUnresolved: number; noticesFound: number; interpretationsUnresolved: number };
 
 export function scanCounts(): ScanCounts {
@@ -17,9 +18,23 @@ export function scanCounts(): ScanCounts {
 }
 
 export function planBrief(brief: Brief): Plan {
-  const plan: Plan = { brief, reviews: [], repairs: [], reasons: [] };
+  const plan: Plan = { brief, reviews: [], repairs: [], reasons: [], disagreements: evidenceDisagreements(brief) };
   addWorkspaceReview(plan);
   return plan;
+}
+
+export function addEvidenceReview(plan: Plan): void {
+  const review = evidenceReview(plan.brief, plan.disagreements);
+  if (review) plan.reviews.push(review);
+}
+
+function checkCorrectedRow(decision: Decision, plan: Plan): Decision {
+  const { row, change } = decision;
+  if (decision.outcome !== "unaffected" || !change?.verified || change.oldValue === null) return decision;
+  const issues = evidenceDisagreements(plan.brief, [row], String(change.oldValue));
+  if (!issues.length) return decision;
+  plan.disagreements = plan.disagreements.filter(issue => issue.row !== row);
+  return { ...decision, outcome: "review", hold: true, reason: issues.map(issue => issue.reason).join("; ") };
 }
 
 function addWorkspaceReview(plan: Plan): void {
@@ -97,7 +112,10 @@ export async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpr
         briefIds: entry.briefs.map(brief => brief.id) });
     }
   }
-  const decisions = matchNotice(notice, interpretation, entry.rows);
+  const decisions = matchNotice(notice, interpretation, entry.rows).map(decision => {
+    const plan = plans.get(decision.row.brief_id);
+    return plan ? checkCorrectedRow(decision, plan) : decision;
+  });
   for (const { row, outcome, hold, reason } of decisions) {
     await log("decision", { doi: entry.doi, noticeDoi: doi, briefId: row.brief_id, evidenceId: row.evidence_id, outcome, hold, reason });
   }

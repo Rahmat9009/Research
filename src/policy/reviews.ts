@@ -1,4 +1,5 @@
 import type { Decision } from "../agent/match.js";
+import type { EvidenceDisagreement } from "../workspace/agreement.js";
 import type { Brief } from "../workspace/index.js";
 import { findHold, reviewKey, type Review, type Store } from "./store.js";
 
@@ -21,6 +22,14 @@ export function makeReview(brief: Brief, { noticeDoi = null, originalDoi, kind, 
     affectedOutputs: [...new Set(decisions.flatMap(({ row }) => row.used_in.split(";")))].sort(),
     unresolvedItems: [...new Set(unresolvedItems)], stagedPaths: [], agreement: null,
   };
+}
+
+export function evidenceReview(brief: Brief, issues: EvidenceDisagreement[]): Review | undefined {
+  if (!issues.length) return;
+  const decisions = new Map(issues.map(({ row, reason }) => [row.evidence_id, { row, reason, hold: true, outcome: "review" as const }]));
+  const unresolvedItems = issues.map(issue => issue.reason);
+  return makeReview(brief, { kind: "evidence disagreement", decisions: [...decisions.values()],
+    reason: unresolvedItems.join("; "), hold: true, unresolvedItems });
 }
 
 export function applyReviews(store: Store, briefId: string, reviews: Review[], runId?: string): string[] {

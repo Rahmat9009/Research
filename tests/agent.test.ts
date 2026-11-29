@@ -20,6 +20,7 @@ import { getText, withHttpTrace } from "../src/net/http.js";
 import { applyReviews, makeReview } from "../src/policy/reviews.js";
 import { loadStore, saveStore } from "../src/policy/store.js";
 import { diskArchive, loadManifest, readHttpBody, RunRecording, sha256, type RecordingArchive } from "../src/recordings/index.js";
+import { evidenceDisagreements } from "../src/workspace/agreement.js";
 import { parseEvidence, serializeEvidence } from "../src/workspace/evidence.js";
 import { loadWorkspace } from "../src/workspace/index.js";
 
@@ -67,6 +68,16 @@ async function fixture(t: TestContext, focused?: "damages" | "warming" | "cohort
     cp(join(repo, "workspace", "bibliography.json"), join(root, "workspace", "bibliography.json")),
   ]);
   return root;
+}
+
+async function correctWarmingEvidence(root: string) {
+  const path = join(root, "workspace", "evidence.csv");
+  const { rows } = parseEvidence(await readFile(path, "utf8"));
+  const warming = rows.find(row => row.evidence_id === "A-E1");
+  assert.equal(warming?.value, "1.1");
+  warming.value = "0.8";
+  await writeFile(path, serializeEvidence(rows));
+  return (await loadWorkspace(root, signal)).briefs.find(brief => brief.id === "a")!;
 }
 
 function parseTrace(trace: string) {
@@ -326,6 +337,73 @@ test("the frozen run reproduces the expected holds, exports, notices and recorde
     assert.equal(review.agreement, recorded?.agreement ?? null);
     assert.equal(review.stagedPaths.length, stagedFiles.length);
   }
+});
+
+test("replay holds the CSV-only warming edit, reports both verified values and removes the old export", async t => {
+  const root = await fixture(t, "warming");
+  await correctWarmingEvidence(root);
+  const output = join(root, "exports", "a.html");
+  await mkdir(dirname(output));
+  await writeFile(output, "Stale 1.1 °C claim");
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  assert.equal(run.error, undefined);
+  const reason = "evidence row A-E1 says 0.8 °C, but the brief text still states the verified old value 1.1 °C";
+  assert.deepEqual(run.summaries.find(summary => summary.briefId === "a"), {
+    briefId: "a", decision: "held", reason, export: { status: "refused", reason },
+  });
+  const trace = parseTrace(await readFile(run.tracePath, "utf8"));
+  assert.ok(trace.some(entry => entry.event === "decision" && entry.evidenceId === "A-E1" &&
+    entry.outcome === "review" && entry.hold && entry.reason === reason));
+  assert.ok(trace.some(entry => entry.event === "export_result" && entry.briefId === "a" && entry.reason === reason));
+  assert.ok((await readFile(join(root, "exports", "review", "a.html"), "utf8")).includes(reason));
+  const store = await loadStore(root, signal);
+  assert.equal(store.holds.a.reason, reason);
+  assert.equal(store.revisions.a, undefined);
+  await assert.rejects(readFile(output), { code: "ENOENT" });
+});
+
+test("replay exports the warming brief when its sentence and evidence both say 0.8", async t => {
+  const root = await fixture(t, "warming");
+  const brief = await correctWarmingEvidence(root);
+  await writeFile(join(root, "workspace", "briefs", brief.path), brief.source.replace("1.1 °C", "0.8 °C"));
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  assert.equal(run.error, undefined);
+  const summary = run.summaries.find(summary => summary.briefId === "a");
+  assert.equal(summary?.reason, "row already equals the corrected value");
+  assert.equal(summary?.export.status, "exported");
+  const html = await readFile(join(root, "exports", "a.html"), "utf8");
+  assert.match(html, /0\.8 °C of additional warming/);
+  assert.doesNotMatch(html, /1\.1 °C/);
+});
+
+test("the export gate checks agreement even with a successful source check and no hold", async t => {
+  const root = await fixture(t, "warming");
+  const brief = await correctWarmingEvidence(root);
+  const store = await loadStore(root, signal);
+  const now = new Date().toISOString();
+  store.checks[brief.dois[0]] = { checkedAt: now, observedAt: now, notices: sha256("") };
+  const result = await exportBrief(root, brief, store, undefined, signal, async () => {});
+  assert.deepEqual(result, { status: "refused", reason: "evidence row A-E1 says 0.8 °C, but the brief text doesn't state it" });
+});
+
+test("the sample briefs agree with their text and table evidence, including thousands and range bounds", async () => {
+  const { briefs } = await loadWorkspace(repo, signal);
+  assert.deepEqual(briefs.map(brief => [brief.id, evidenceDisagreements(brief)]),
+    ["a", "b", "c", "d", "e", "f"].map(id => [id, []]));
+  for (const id of ["b", "e", "f"]) {
+    const brief = briefs.find(brief => brief.id === id)!;
+    assert.ok(brief.rows.length && brief.rows.every(row => !row.value));
+  }
+  const cohorts = briefs.find(brief => brief.id === "c")!;
+  assert.match(cohorts.body, /1,400 hectares/);
+  assert.deepEqual(evidenceDisagreements({ ...cohorts, body: cohorts.body.replace("1,400 hectares", "1,500 hectares") })
+    .map(issue => issue.row.evidence_id), ["C-E1"]);
+  const ifa = cohorts.rows.find(row => row.evidence_id === "C-E2")!;
+  assert.deepEqual(evidenceDisagreements(cohorts, [{ ...ifa, value: "4" }]).map(issue => issue.output), ["table"]);
+  const damages = briefs.find(brief => brief.id === "d")!;
+  assert.match(damages.body, /11–29%/u);
+  assert.deepEqual(evidenceDisagreements({ ...damages, body: damages.body.replace("11–29%", "12–28%") })
+    .map(issue => issue.row.evidence_id), ["D-E2", "D-E3"]);
 });
 
 const earlierHoldRunId = "2026-11-29T11-37-20-122Z-earlier-hold";

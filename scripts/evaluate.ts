@@ -9,6 +9,7 @@ type Label = { brief_id: string; expected_export: "held" | "exports"; affected_e
 type TraceEntry = {
   event: string;
   time: string;
+  runId?: string;
   mode?: string;
   command?: string;
   fresh?: boolean;
@@ -134,11 +135,21 @@ function metrics(labels: Label[], status: (id: string) => string | undefined, re
 const { values: options } = parseArgs({ options: { run: { type: "string" }, write: { type: "boolean" } } });
 const root = new URL("../", import.meta.url);
 const traceDirectory = new URL("traces/", root);
-const [labelsText, workspace, filenames] = await Promise.all([
+const [labelsText, runNotesText, workspace, filenames] = await Promise.all([
   readFile(new URL("eval/labels.csv", root), "utf8"),
+  readFile(new URL("eval/run-notes.json", root), "utf8").catch(error => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return "{}";
+    throw error;
+  }),
   loadWorkspace(fileURLToPath(root), new AbortController().signal),
   readdir(traceDirectory, { withFileTypes: true }),
 ]);
+const parsedRunNotes: unknown = JSON.parse(runNotesText);
+if (!parsedRunNotes || typeof parsedRunNotes !== "object" || Array.isArray(parsedRunNotes) ||
+    Object.values(parsedRunNotes).some(value => typeof value !== "string")) {
+  throw new Error("eval/run-notes.json must be a JSON object mapping run IDs to strings.");
+}
+const runNotes = new Map<string, string>(Object.entries(parsedRunNotes));
 const labels = parse<Label, Label[]>(labelsText, { columns: true, bom: true, skip_empty_lines: true });
 const briefs = new Map(workspace.briefs.map(brief => [brief.id, brief]));
 if (!labels.length || new Set(labels.map(label => label.brief_id)).size !== labels.length ||
@@ -156,7 +167,8 @@ if (!selected) throw new Error(options.run ? `No live trace for run ${options.ru
 // The fix was exercised locally before it was committed. This is the first trace with its change records.
 const firstFixedRun = "2026-11-29T03:45:01.417Z";
 const stabilityRuns = runs.filter(run => run.start.time >= firstFixedRun);
-const freshLabel = (run: LiveTrace) => run.start.fresh === undefined ? "Unrecorded" : run.start.fresh ? "Yes" : "No";
+const freshLabel = (run: LiveTrace) => run.start.fresh === undefined ? "Not recorded" : run.start.fresh ? "Yes" : "No";
+const runId = (run: LiveTrace) => run.start.runId ?? run.file.replace(/\.jsonl$/, "");
 let freshRuns = 0;
 let fullMatches = 0;
 const stability = stabilityRuns.map(run => {
@@ -175,7 +187,8 @@ const stability = stabilityRuns.map(run => {
     ...mismatches.map(match => match.detail),
     ...excluded.map(label => `${label.brief_id} added later`),
   ];
-  return `| ${traceLink(run)} | ${freshLabel(run)} | ${included.length ? (exportCorrect ? "Yes" : "No") : "—"} | ${eligible ? (fullMatch ? "Yes" : "No") : "—"} | ${outage} | ${details.join(". ") || "—"} |`;
+  const note = runNotes.get(runId(run))?.trim().replace(/\s*\r?\n\s*/g, " ").replace(/\|/g, "\\|") || "—";
+  return `| ${traceLink(run)} | ${freshLabel(run)} | ${included.length ? (exportCorrect ? "Yes" : "No") : "—"} | ${eligible ? (fullMatch ? "Yes" : "No") : "—"} | ${outage} | ${details.join(". ") || "—"} | ${note} |`;
 });
 const selectedLabels = labelsInRun(selected, labels);
 const agreeingRepairs = new Set([...selected.repairs].filter(([, agreement]) => agreement === "agrees").map(([id]) => id));
@@ -214,12 +227,12 @@ const report = [
   "",
   "## Stability after the fail-safe fix",
   "",
-  "The first two runs used the fix before it was committed as `29345e3`. Each run is scored on the briefs that existed when it started. Full match evidence comes from runs whose start event records `fresh: true`. A full match requires a completed run with the expected exports, affected evidence IDs, and repair outcomes, including a passing agreement check for a and c.",
+  "The first two runs used the fix before it was committed as `29345e3`. Each run is scored on the briefs that existed when it started. Full match evidence comes from runs whose start event records `fresh: true`. A full match requires a completed run with the expected exports, affected evidence IDs, and repair outcomes, including a passing agreement check for a and c. Runs from before the --fresh option existed don't record whether they started fresh.",
   "",
   `**Full matches among fresh runs** ${fullMatches} of ${freshRuns}.`,
   "",
-  "| Live run (UTC) | Started fresh | Export decisions correct | Full match | Run classification | Details |",
-  "| --- | --- | --- | --- | --- | --- |",
+  "| Live run (UTC) | Started fresh | Export decisions correct | Full match | Run classification | Details | Note |",
+  "| --- | --- | --- | --- | --- | --- | --- |",
   ...stability,
   "",
   "One live run before the fail-safe fix exported brief c, because the model described the PLOS correction differently and the matcher defaulted to unaffected. The fix makes unmatched corrections hold for review.",

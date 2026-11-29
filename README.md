@@ -56,6 +56,8 @@ Press Ctrl+C to close the demo. Running `npm run demo` again starts over from a 
 
 On Windows, clone into a folder whose path has no `&` in it, because npm can't run scripts from such a path.
 
+Measured on a Windows laptop: about 5 minutes from git clone to the review pages, with approval and export included.
+
 ### Change the inputs and rerun
 
 The replay reruns every decision, staging and export step, so a changed input gives a fresh result. Here are some changes to try. After each one, run `npm run agent:replay -- --fresh`:

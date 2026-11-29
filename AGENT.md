@@ -11,7 +11,7 @@
 | What the model does | One task only: it reads a correction or retraction notice and returns a structured change record, with the location, quantity, scenario, unit, old value, new value and a quote from the notice for each change. |
 | Language and runtime | TypeScript on Node.js 22 or later, run with `tsx` |
 | Libraries | Vercel AI SDK (`ai`, `@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`), `zod` for the output schema, `csv-parse`, `yaml`, `markdown-it`, `parse5` and `mailparser` |
-| Tests | `node:test`, with 79 tests run in CI on Ubuntu, macOS and Windows |
+| Tests | `node:test`, with 81 tests run in CI on Ubuntu, macOS and Windows |
 | Sources | Crossref REST API (`updates` filter), Europe PMC full text and abstracts, and Keenable page fetch for publisher pages |
 | Storage | Local files: an atomic JSON store, a lock file, JSON Lines traces and content-addressed recordings |
 

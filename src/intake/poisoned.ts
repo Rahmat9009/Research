@@ -2,8 +2,9 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BudgetExceeded, Interpreter, type Interpretation } from "../agent/interpret.js";
 import { matchNotice } from "../agent/match.js";
+import { withStoreLock } from "../policy/lock.js";
 import { applyReviews, makeReview } from "../policy/reviews.js";
-import { loadStore, saveStore, withStoreLock } from "../policy/store.js";
+import { loadStore, saveStore } from "../policy/store.js";
 import { linksNoticeToWork } from "../sources/notices.js";
 import type { Log } from "../trace/index.js";
 import type { Workspace } from "../workspace/index.js";
@@ -53,7 +54,7 @@ export async function poisonedNotice(lead: Lead, root: string, workspace: Worksp
       await saveStore(root, store, signal);
       await log("sandbox_write", { path: "state/store.json" });
       for (const key of keys) await log("review_record", { record: store.reviews[key] });
-    });
+    }, { command: "trap:notice", log });
   }
   const result = { sourceVerified, interpretation, reviews: reviews.length };
   await log("notice_result", result);

@@ -6,8 +6,9 @@ import { recordingsDirectory } from "../config.js";
 import { chartFilename, renderChart } from "../export/chart.js";
 import { writeReviewPages } from "../export/review.js";
 import { withHttpTrace, type HttpMode } from "../net/http.js";
+import { withStoreLock } from "../policy/lock.js";
 import { applyReviews } from "../policy/reviews.js";
-import { heldReviews, loadStore, recordCheck, saveStore, withStoreLock, type Audit, type DoiCheck } from "../policy/store.js";
+import { heldReviews, loadStore, recordCheck, saveStore, type Audit, type DoiCheck } from "../policy/store.js";
 import { diskArchive, loadManifest, RunRecording, type Manifest, type RecordingArchive } from "../recordings/index.js";
 import { discoverNotices } from "../sources/crossref.js";
 import { openTrace } from "../trace/index.js";
@@ -17,7 +18,7 @@ import { loadWorkspace } from "../workspace/index.js";
 import { Interpreter } from "./interpret.js";
 import { readStagedFiles, revisionId, staleApproval, workspaceHash } from "./revision.js";
 import { addEvidenceReview, noticeFingerprint, planBrief, scanCounts, scanDoi } from "./scan.js";
-import { assertStopCleared } from "./stop.js";
+import { assertStopCleared, onShutdown } from "./stop.js";
 
 const revisionPattern = /^[a-f0-9]{64}$/;
 const usage = "Usage: npm run approve -- <brief> --revision <id>";
@@ -38,19 +39,21 @@ function scopedRecording(files: RecordingArchive, manifest: Manifest, dois: stri
   return new RunRecording(files, { ...manifest, entries });
 }
 
-async function readOptional(path: string): Promise<Buffer | undefined> {
+async function readOptional(path: string, signal: AbortSignal): Promise<Buffer | undefined> {
   try {
+    signal.throwIfAborted();
     if (!(await lstat(path)).isFile()) throw new Error("Invalid workspace file");
-    return await readFile(path);
+    return await readFile(path, { signal });
   } catch (error) {
     if (!missing(error)) throw error;
   }
 }
 
-export async function approveRevision({ root, briefId, revision, mode = "live", env = process.env, archive, runId }: {
+export async function approveRevision({ root, briefId, revision, mode = "live", env = process.env, archive, runId,
+  signal = new AbortController().signal }: {
   root: string; briefId: string; revision: string; mode?: HttpMode; env?: NodeJS.ProcessEnv; archive?: RecordingArchive; runId?: string;
+  signal?: AbortSignal;
 }): Promise<void> {
-  const { signal } = new AbortController();
   const trace = await openTrace(root, signal);
   const id = idPattern.test(briefId) ? briefId : null;
   const requested = revisionPattern.test(revision) ? revision : undefined;
@@ -128,7 +131,7 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
         const targets = [
           { path: join(workspaceDirectory, "briefs", brief.path), before: Buffer.from(brief.source), after: payload.brief },
           { path: evidencePath, before: evidence, after: Buffer.from(merged) },
-          { path: chartPath, before: await readOptional(chartPath), after: payload.chart },
+          { path: chartPath, before: await readOptional(chartPath, signal), after: payload.chart },
         ];
         const applied: typeof targets = [];
         try {
@@ -136,7 +139,7 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
           const interpreter = new Interpreter(join(directory, "model"), mode, signal, trace.log, env, undefined, recording);
           assertStopCleared(root);
           for (const target of targets) {
-            const current = await readOptional(target.path);
+            const current = await readOptional(target.path, signal);
             if (target.before ? !current?.equals(target.before) : current) throw new Error(staleApproval);
             await atomicWrite(target.path, target.after, signal);
             applied.push(target);
@@ -165,7 +168,7 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
           }
           assertStopCleared(root);
           for (const target of targets) {
-            if (!(await readOptional(target.path))?.equals(target.after)) throw new Error(staleApproval);
+            if (!(await readOptional(target.path, signal))?.equals(target.after)) throw new Error(staleApproval);
           }
           const reopened = await readStagedFiles(root, id, signal).catch(() => { throw new Error(staleApproval); });
           if (revisionId(reopened, reviews, staged) !== requested) throw new Error(staleApproval);
@@ -183,11 +186,12 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
             reason: events[1].reason, export: { status: "refused", reason: events[1].reason } }], signal, undefined, env);
         } finally {
           if (!released) {
+            const cleanup = new AbortController().signal;
             let failed = false;
             for (const target of applied.reverse()) {
               try {
-                if (!(await readOptional(target.path))?.equals(target.after)) continue;
-                if (target.before) await atomicWrite(target.path, target.before, signal);
+                if (!(await readOptional(target.path, cleanup))?.equals(target.after)) continue;
+                if (target.before) await atomicWrite(target.path, target.before, cleanup);
                 else await rm(target.path, { force: true });
               } catch {
                 failed = true;
@@ -197,17 +201,17 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
           }
         }
       } catch (error) {
-        if (!released) {
+        if (!released && !signal.aborted) {
           const reason = error instanceof Error ? error.message : "approval refused";
           await writeAudit(audit("approval_refused", reason));
           refusalLogged = true;
         }
         throw error;
       }
-    }, true);
+    }, { command: "approve", log: trace.log });
   } catch (error) {
-    status = error instanceof Error ? error.message : "approval refused";
-    if (!refusalLogged) await trace.log(released ? "approval_error" : "approval_refused", { ...fields, reason: status });
+    status = signal.aborted ? "cancelled" : error instanceof Error ? error.message : "approval refused";
+    if (!refusalLogged && !signal.aborted) await trace.log(released ? "approval_error" : "approval_refused", { ...fields, reason: status });
     throw error;
   } finally {
     await trace.log("run_end", { status });
@@ -215,14 +219,18 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const controller = new AbortController();
+  const unlisten = onShutdown(() => controller.abort(new Error("cancelled")));
   try {
     const { positionals, values } = parseArgs({ allowPositionals: true,
       options: { revision: { type: "string" } } });
     if (positionals.length > 1) throw new Error(usage);
-    await approveRevision({ root: process.cwd(), briefId: positionals[0] ?? "", revision: values.revision ?? "" });
+    await approveRevision({ root: process.cwd(), briefId: positionals[0] ?? "", revision: values.revision ?? "", signal: controller.signal });
     console.log(`Released ${positionals[0]}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Approval failed");
     process.exitCode = 1;
+  } finally {
+    unlisten();
   }
 }

@@ -2,15 +2,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { configuredHours } from "../config.js";
 import { reportRun, runAgent } from "./run.js";
-import { isStopRequested, requestStop } from "./stop.js";
+import { isStopRequested, onShutdown, requestStop } from "./stop.js";
 
 const root = process.cwd();
 const controller = new AbortController();
 const { signal } = controller;
-const interrupt = () => requestStop(root);
-const terminate = () => controller.abort();
-process.on("SIGINT", interrupt);
-process.on("SIGTERM", terminate);
+const unlisten = onShutdown(() => {
+  requestStop(root);
+  controller.abort();
+});
 
 try {
   const { values } = parseArgs({ options: { replay: { type: "boolean" }, once: { type: "boolean" } } });
@@ -42,6 +42,5 @@ try {
     process.exitCode = 1;
   }
 } finally {
-  process.off("SIGINT", interrupt);
-  process.off("SIGTERM", terminate);
+  unlisten();
 }

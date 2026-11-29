@@ -28,6 +28,8 @@ Run `npm run export -- <brief>` to publish a clear brief. Each cited DOI needs a
 
 `npm run reset` restores `workspace/` from the current Git commit, removes untracked workspace files, and clears `state/`, `staging/`, and `exports/`. It preserves traces and recordings.
 
+Commands, including reset, automatically remove and trace a store lock left by an exited process on the same host. If `state/store.lock` is empty or unreadable, delete it only after confirming that no agent command is running.
+
 ## Monitor and stop
 
 Start `npm run monitor` and open [the local monitor](http://127.0.0.1:4321). In another terminal, start `npm run agent` or `npm run agent:replay -- --realtime`. The monitor follows the newest trace and shows active calls, decisions, writes, and budget use. Replay shows the original recorded spend and uses no model keys. Older recordings use the intervals between recorded response timestamps.
@@ -35,6 +37,8 @@ Start `npm run monitor` and open [the local monitor](http://127.0.0.1:4321). In 
 `npm run demo` runs the reset, replays the frozen fixture at recorded speed, and prints the monitor and review URLs. The monitor stays open until you stop the command.
 
 Select **Stop**, run `npm run stop`, or press Ctrl+C in the agent terminal to set `state/STOP` and cancel the run. To allow new runs, clear the latch with `npm run stop -- --clear`.
+
+`SIGTERM` and `SIGHUP` also stop the agent, scheduler, and demo. Approve and release cancel their current operation on Ctrl+C, `SIGTERM`, or `SIGHUP`.
 
 ## Scheduled checks
 

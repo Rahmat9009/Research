@@ -1,5 +1,6 @@
+import { withStoreLock } from "../policy/lock.js";
 import { applyReviews, evidenceReview } from "../policy/reviews.js";
-import { findHold, heldReviews, loadStore, reviewKey, saveStore, withStoreLock } from "../policy/store.js";
+import { findHold, heldReviews, loadStore, reviewKey, saveStore } from "../policy/store.js";
 import { openTrace, type Log } from "../trace/index.js";
 import { evidenceDisagreements } from "../workspace/agreement.js";
 import { idPattern } from "../workspace/evidence.js";
@@ -44,7 +45,7 @@ try {
     }], signal);
     if (result.status !== "exported") throw new Error("Export " + result.status + " for " + id + " — " + result.reason);
     console.log(result.path);
-  });
+  }, { command: "export", log: trace });
 } catch (error) {
   status = error instanceof Error ? error.message : "Export failed";
   console.error(status);

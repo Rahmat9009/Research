@@ -1,9 +1,7 @@
-import { mkdir, open, readFile, unlink } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { verifiedChangeRecordSchema } from "../agent/changes.js";
-import { checkStop } from "../agent/stop.js";
 import { runIdSchema } from "../recordings/index.js";
 import { doiPattern, idPattern } from "../workspace/evidence.js";
 import { atomicWrite, missing } from "../workspace/files.js";
@@ -99,31 +97,4 @@ export function recordCheck(store: Store, doi: string, check: DoiCheck): void {
   const checkedAt = [previous, check].flatMap(item => item?.notices === latest.notices && item.checkedAt ? [item.checkedAt] : [])
     .sort().at(-1);
   store.checks[doi] = { observedAt: latest.observedAt, notices: latest.notices, ...(checkedAt ? { checkedAt } : {}) };
-}
-
-export async function withStoreLock<T>(root: string, signal: AbortSignal, action: () => Promise<T>, wait = false): Promise<T> {
-  checkStop(signal);
-  const directory = join(root, "state");
-  await mkdir(directory, { recursive: true });
-  const path = join(directory, "store.lock");
-  const acquire = async () => {
-    for (;;) {
-      checkStop(signal);
-      try {
-        return await open(path, "wx");
-      } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
-        if (!wait) throw new Error("unresolved: another command holds the store lock");
-        await delay(100, undefined, { signal });
-      }
-    }
-  };
-  const lock = await acquire();
-  try {
-    signal.throwIfAborted();
-    return await action();
-  } finally {
-    await lock.close();
-    await unlink(path);
-  }
 }

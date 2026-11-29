@@ -4,23 +4,23 @@ import { parseArgs } from "node:util";
 import { writeReviewPages } from "../export/review.js";
 import { redact } from "../net/http.js";
 import { recoverHoldOrigins, releaseBlock } from "../policy/holds.js";
-import { findBriefCheck, findHold, loadStore, saveStore, withStoreLock, type Audit } from "../policy/store.js";
+import { withStoreLock } from "../policy/lock.js";
+import { findBriefCheck, findHold, loadStore, saveStore, type Audit } from "../policy/store.js";
 import { openTrace } from "../trace/index.js";
 import { idPattern } from "../workspace/evidence.js";
 import { loadWorkspace } from "../workspace/index.js";
-import { assertStopCleared } from "./stop.js";
+import { assertStopCleared, onShutdown } from "./stop.js";
 
 const usage = 'Usage: npm run release -- <brief> --reason "<text>"';
 
-export async function releaseHold({ root, briefId, reason, env = process.env }: {
-  root: string; briefId: string; reason: string; env?: NodeJS.ProcessEnv;
+export async function releaseHold({ root, briefId, reason, env = process.env, signal = new AbortController().signal }: {
+  root: string; briefId: string; reason: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal;
 }): Promise<void> {
   if (!idPattern.test(briefId) || !reason.trim()) throw new Error(usage);
   const secrets = new Set([env, process.env].flatMap(source =>
     ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "KEENABLE_API_KEY", "CROSSREF_MAILTO"]
       .flatMap(key => source[key]?.trim() || [])));
   const reviewerReason = redact(reason.trim(), secrets);
-  const { signal } = new AbortController();
   const { log } = await openTrace(root, signal);
   let status = "completed";
   let audited = false;
@@ -49,17 +49,17 @@ export async function releaseHold({ root, briefId, reason, env = process.env }: 
         const block = releaseBlock(brief, store, check, env);
         if (block) throw refuse(block);
       } catch (error) {
-        await audit("release_refused", error instanceof Error ? error.message : "release refused");
+        if (!signal.aborted) await audit("release_refused", error instanceof Error ? error.message : "release refused");
         throw error;
       }
       delete store.holds[briefId];
       delete store.revisions[briefId];
       await audit("release", reviewerReason);
       await writeReviewPages(root, workspace.briefs, store, [], signal, undefined, env);
-    }, true);
+    }, { command: "release", log });
   } catch (error) {
-    status = error instanceof Error ? error.message : "release failed";
-    if (!audited) await log("release_refused", { briefId, reason: status });
+    status = signal.aborted ? "cancelled" : error instanceof Error ? error.message : "release failed";
+    if (!audited && !signal.aborted) await log("release_refused", { briefId, reason: status });
     throw error;
   } finally {
     await log("run_end", { status });
@@ -67,13 +67,17 @@ export async function releaseHold({ root, briefId, reason, env = process.env }: 
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const controller = new AbortController();
+  const unlisten = onShutdown(() => controller.abort(new Error("cancelled")));
   try {
     const { positionals, values } = parseArgs({ allowPositionals: true, options: { reason: { type: "string" } } });
     if (positionals.length !== 1 || !values.reason) throw new Error(usage);
-    await releaseHold({ root: process.cwd(), briefId: positionals[0], reason: values.reason });
+    await releaseHold({ root: process.cwd(), briefId: positionals[0], reason: values.reason, signal: controller.signal });
     console.log(`Released ${positionals[0]}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Release failed");
     process.exitCode = 1;
+  } finally {
+    unlisten();
   }
 }

@@ -37,7 +37,7 @@ Promise<{ id: string; startedAt: string; path: string; log: Log }> {
   const id = `${startedAt.replace(/[:.]/g, "-")}-${randomUUID()}`;
   const path = join(directory, `${id}.jsonl`);
   const log: Log = async (event, fields) => {
-    const diagnostic = event === "run_end" || event === "stop_requested" ||
+    const diagnostic = event === "run_end" || event === "stop_requested" || event === "stale_lock_removed" ||
       ((event === "http_finish" || event === "model_finish") && fields?.status === "cancelled");
     if (!diagnostic) signal.throwIfAborted();
     appendFileSync(path, JSON.stringify({ time: new Date().toISOString(), event, ...fields }) + "\n");

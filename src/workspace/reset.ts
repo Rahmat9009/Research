@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { withStoreLock } from "../policy/store.js";
+import { isStoreLockEntry, withStoreLock } from "../policy/lock.js";
+import { openTrace } from "../trace/index.js";
 import { missing } from "./files.js";
 
 try {
@@ -17,13 +18,20 @@ try {
       throw new Error(`Refusing to reset an unexpected ${name} directory.`);
     }
   }
-  await withStoreLock(root, new AbortController().signal, async () => {
+  const { signal } = new AbortController();
+  await withStoreLock(root, signal, async () => {
     git("restore", "--source=HEAD", "--worktree", "--", "workspace/");
     git("clean", "-fdx", "--", "workspace/");
     for (const name of ["staging", "exports"]) await rm(join(root, name), { recursive: true, force: true });
     for (const name of await readdir(join(root, "state"))) {
-      if (name !== "store.lock") await rm(join(root, "state", name), { recursive: true, force: true });
+      if (!isStoreLockEntry(name)) await rm(join(root, "state", name), { recursive: true, force: true });
     }
+  }, {
+    command: "reset",
+    log: async (event, fields) => {
+      const trace = await openTrace(root, signal);
+      await trace.log(event, fields);
+    },
   });
   console.log("Restored workspace/ and cleared state/, staging/ and exports/.");
 } catch (error) {

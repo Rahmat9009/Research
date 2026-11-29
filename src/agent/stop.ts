@@ -7,6 +7,12 @@ export const stopped = "stopped by kill switch";
 const latch = (root: string) => join(root, "state", "STOP");
 const checkpoints = new WeakMap<AbortSignal, () => void>();
 
+export function onShutdown(handler: () => void): () => void {
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  for (const signal of signals) process.on(signal, handler);
+  return () => { for (const signal of signals) process.off(signal, handler); };
+}
+
 export function isStopRequested(root: string): boolean {
   return !!lstatSync(latch(root), { throwIfNoEntry: false });
 }

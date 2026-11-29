@@ -7,8 +7,9 @@ import { exportBrief } from "../export/index.js";
 import { writeReviewPages, type BriefSummary } from "../export/review.js";
 import { withHttpTrace, type HttpMode } from "../net/http.js";
 import { holdReason, recoverHoldOrigins } from "../policy/holds.js";
+import { withStoreLock } from "../policy/lock.js";
 import { applyReviews } from "../policy/reviews.js";
-import { findHold, heldReviews, loadStore, recordBriefCheck, recordCheck, reviewKey, saveStore, withStoreLock, type Audit, type BriefCheck, type DoiCheck, type Store } from "../policy/store.js";
+import { findHold, heldReviews, loadStore, recordBriefCheck, recordCheck, reviewKey, saveStore, type Audit, type BriefCheck, type DoiCheck, type Store } from "../policy/store.js";
 import { diskArchive, loadManifest, RunRecording, type RecordingArchive } from "../recordings/index.js";
 import { openTrace, type Log } from "../trace/index.js";
 import { loadBriefs, loadWorkspace } from "../workspace/index.js";
@@ -17,7 +18,7 @@ import { BudgetExceeded, Interpreter } from "./interpret.js";
 import { registerRevision, workspaceHash } from "./revision.js";
 import { addEvidenceReview, planBrief, scanCounts, scanDoi, type Plan, type ScanCounts } from "./scan.js";
 import { stageRepair } from "./stage.js";
-import { assertStopCleared, checkStop, requestStop, stopped, watchStop } from "./stop.js";
+import { assertStopCleared, checkStop, onShutdown, requestStop, stopped, watchStop } from "./stop.js";
 
 function reconcileRetractions(store: Store, plan: Plan, checks: Map<string, DoiCheck>): Audit | undefined {
   const { brief, reviews } = plan;
@@ -61,9 +62,10 @@ function briefFinding({ brief, reviews, reasons }: Plan, checks: Map<string, Doi
   return { runId, observedAt, outcome, reason, workspaceHash: workspaceHash(brief), notices };
 }
 
-export async function runAgent({ root, mode, signal: parentSignal, env = process.env, runId, archive, realtime = false, trigger = "manual", fresh = false }: {
+export async function runAgent({ root, mode, signal: parentSignal, env = process.env, runId, archive, realtime = false, trigger = "manual", fresh = false,
+  command = trigger === "schedule" ? "schedule" : mode === "replay" ? "agent:replay" : "agent" }: {
   root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv; runId?: string; archive?: RecordingArchive;
-  realtime?: boolean; trigger?: "manual" | "schedule"; fresh?: boolean;
+  realtime?: boolean; trigger?: "manual" | "schedule"; fresh?: boolean; command?: string;
 }): Promise<ScanCounts & { summaries: BriefSummary[]; tracePath: string; totalCost: number; recordedCost: number;
   discoveredNotices: string[]; manifestId?: string; modelUnavailable?: string; error?: string }> {
   assertStopCleared(root);
@@ -192,7 +194,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
         }
         await writeReviewPages(root, workspace.briefs, store, summaries, signal, undefined, env);
         pagesWritten = true;
-      }), directory, run, undefined, { log, realtime });
+      }, { command, log }), directory, run, undefined, { log, realtime });
   } catch (error) {
     failure = error instanceof BudgetExceeded ? "budget exceeded" : signal.aborted ? "cancelled"
       : error instanceof Error ? error.message : "unresolved: unexpected run failure";
@@ -219,7 +221,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
         await withStoreLock(root, cleanup, async () => {
           const briefs = await loadWorkspace(root, cleanup).then(workspace => workspace.briefs, () => loadBriefs(root, cleanup));
           await writeReviewPages(root, briefs, await loadStore(root, cleanup), summaries, cleanup, failure, env);
-        });
+        }, { command, log });
       } catch {
         failure = [failure, "could not write review pages"].filter(Boolean).join("; ");
       }
@@ -254,8 +256,7 @@ export function reportRun(result: Awaited<ReturnType<typeof runAgent>>, mode: Ht
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
-  const onInterrupt = () => requestStop(root);
-  process.on("SIGINT", onInterrupt);
+  const unlisten = onShutdown(() => requestStop(root));
   try {
     const controller = new AbortController();
     const { values } = parseArgs({ options: { replay: { type: "boolean" }, run: { type: "string" }, realtime: { type: "boolean" }, fresh: { type: "boolean" } } });
@@ -268,6 +269,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error(error instanceof Error ? error.message : "Agent run failed");
     process.exitCode = 1;
   } finally {
-    process.off("SIGINT", onInterrupt);
+    unlisten();
   }
 }

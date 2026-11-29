@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { approveRevision } from "../src/agent/approve.js";
@@ -17,6 +20,7 @@ import { exportBrief } from "../src/export/index.js";
 import { frozenRunFiles } from "../src/fixtures/snapshot.js";
 import { startMonitor } from "../src/monitor/server.js";
 import { getText, withHttpTrace } from "../src/net/http.js";
+import { withStoreLock } from "../src/policy/lock.js";
 import { applyReviews, makeReview } from "../src/policy/reviews.js";
 import { loadStore, saveStore } from "../src/policy/store.js";
 import { diskArchive, loadManifest, readHttpBody, RunRecording, sha256, type RecordingArchive } from "../src/recordings/index.js";
@@ -83,6 +87,153 @@ async function correctWarmingEvidence(root: string) {
 function parseTrace(trace: string) {
   return trace.trim().split("\n").map(line => JSON.parse(line));
 }
+
+const exitedHolder = () => {
+  const child = spawnSync(process.execPath, ["-e", ""], { timeout: 5000 });
+  assert.ifError(child.error);
+  assert.equal(child.status, 0);
+  assert.throws(() => process.kill(child.pid, 0), { code: "ESRCH" });
+  return { pid: child.pid, hostname: hostname(), command: "demo", startedAt: new Date().toISOString() };
+};
+
+async function writeLock(root: string, contents: string): Promise<string> {
+  const state = join(root, "state");
+  await mkdir(state, { recursive: true });
+  const lock = join(state, "store.lock");
+  await writeFile(lock, contents, { flag: "wx" });
+  return lock;
+}
+
+test("replay removes and traces a lock left by an exited local process", async t => {
+  const root = await fixture(t);
+  const holder = exitedHolder();
+  const path = await writeLock(root, JSON.stringify(holder));
+  const result = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  assert.equal(result.error, undefined);
+  const events = parseTrace(await readFile(result.tracePath, "utf8"));
+  assert.equal(events.find(entry => entry.event === "stale_lock_removed")?.message,
+    `removed stale lock from pid ${holder.pid} (demo, started ${holder.startedAt})`);
+  assert.equal(events.at(-1).event, "run_end");
+  assert.equal(events.at(-1).status, "completed");
+  await assert.rejects(readFile(path), { code: "ENOENT" });
+});
+
+test("concurrent stale lock recovery keeps the new holder's lock intact", async t => {
+  const root = await fixture(t, "warming");
+  const path = await writeLock(root, JSON.stringify(exitedHolder()));
+  const log = t.mock.fn(async () => {});
+  let holding = false;
+  const results = await Promise.allSettled(["agent", "schedule"].map(command => withStoreLock(root, signal, async () => {
+    assert.equal(holding, false);
+    holding = true;
+    try {
+      await delay(100);
+      assert.equal(JSON.parse(await readFile(path, "utf8")).command, command);
+    } finally {
+      holding = false;
+    }
+  }, { command, log })));
+  assert.ok(results.some(result => result.status === "fulfilled"));
+  for (const result of results) {
+    if (result.status === "rejected") assert.match(result.reason.message, /another command holds the store lock|empty or unreadable/);
+  }
+  assert.equal(log.mock.callCount(), 1);
+  await assert.rejects(readFile(path), { code: "ENOENT" });
+});
+
+test("replay refuses locks held by a live or remote process and leaves unreadable locks alone", async t => {
+  const local = { pid: process.pid, hostname: hostname(), command: "schedule", startedAt: new Date().toISOString() };
+  const remote = { ...exitedHolder(), hostname: hostname() + "-remote", command: "agent" };
+  for (const holder of [local, remote, "", "not JSON"]) {
+    const root = await fixture(t, "warming");
+    const contents = typeof holder === "string" ? holder : JSON.stringify(holder);
+    const path = await writeLock(root, contents);
+    const result = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+    assert.ok(result.error);
+    if (typeof holder === "string") {
+      assert.match(result.error, /can be deleted if no agent command is running/);
+    } else {
+      assert.match(result.error, /another command holds the store lock/);
+      assert.ok(result.error.includes(`${holder.command}, pid ${holder.pid}`));
+    }
+    assert.equal(await readFile(path, "utf8"), contents);
+  }
+});
+
+test("reset refuses a live holder, then removes and traces an exited holder's lock", async t => {
+  const root = await fixture(t, "warming");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe", timeout: 10000 });
+  git("init", "-q");
+  git("add", "--", "workspace");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture", "--no-gpg-sign");
+  const reset = () => {
+    const result = spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), join(repo, "src/workspace/reset.ts")],
+      { cwd: root, encoding: "utf8", timeout: 10000 });
+    assert.ifError(result.error);
+    return result;
+  };
+  const holder = exitedHolder();
+  const live = JSON.stringify({ ...holder, pid: process.pid });
+  const path = await writeLock(root, live);
+  const state = join(root, "state", "old-state.json");
+  await writeFile(state, "{}");
+  const refused = reset();
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.ok(refused.stderr.includes(`demo, pid ${process.pid}`));
+  assert.equal(await readFile(path, "utf8"), live);
+  assert.equal(await readFile(state, "utf8"), "{}");
+
+  await writeFile(path, JSON.stringify(holder));
+  const recovered = reset();
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.deepEqual(await readdir(join(root, "state")), []);
+  const [trace] = await readdir(join(root, "traces"));
+  const events = parseTrace(await readFile(join(root, "traces", trace), "utf8"));
+  assert.equal(events.find(entry => entry.event === "stale_lock_removed")?.pid, holder.pid);
+});
+
+test("SIGTERM cancels an in-flight replay, writes run_end and releases the lock", {
+  skip: process.platform === "win32" && "Windows cannot deliver SIGTERM to a child process.",
+  timeout: 20000,
+}, async t => {
+  const root = await fixture(t);
+  const manifest = await loadManifest(diskArchive(recordingsDir), undefined, signal);
+  const recordings = join(root, "recordings");
+  await mkdir(join(recordings, "runs"), { recursive: true });
+  await writeFile(join(recordings, "runs", `${manifest.id}.json`), JSON.stringify({
+    ...manifest, entries: manifest.entries.map(entry => entry.kind === "http" ? { ...entry, gapMs: 0, durationMs: 30000 } : entry),
+  }));
+  const child = spawn(process.execPath, ["--import", import.meta.resolve("tsx"), join(repo, "src/agent/run.ts"), "--replay", "--realtime"],
+    { cwd: root, env: { ...process.env, RECORDINGS_DIR: recordings }, stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  const closed = once(child, "close");
+  const traces = join(root, "traces");
+  const lock = join(root, "state", "store.lock");
+  const checking = new AbortController();
+  try {
+    const tracePath = await Promise.race([(async () => {
+      for (;;) {
+        const [name] = await readdir(traces).catch(error => { if (error.code === "ENOENT") return []; throw error; });
+        if (name && (await readFile(join(traces, name), "utf8")).includes('"event":"http_start"')) return join(traces, name);
+        await delay(20, undefined, { signal: AbortSignal.any([t.signal, checking.signal]) });
+      }
+    })(), closed.then(() => assert.fail(`Replay exited before starting the request. ${stderr}`))]);
+    const holder = JSON.parse(await readFile(lock, "utf8"));
+    assert.equal(holder.pid, child.pid);
+    assert.equal(holder.hostname, hostname());
+    assert.equal(holder.command, "agent:replay");
+    assert.equal(new Date(holder.startedAt).toISOString(), holder.startedAt);
+    assert.equal(child.kill("SIGTERM"), true);
+    assert.deepEqual(await closed, [1, null], stderr);
+    await assertStopped(root, tracePath, ["http"]);
+    await assert.rejects(readFile(lock), { code: "ENOENT" });
+  } finally {
+    checking.abort();
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await closed;
+  }
+});
 
 function comparableTrace(trace: ReturnType<typeof parseTrace>) {
   return trace.flatMap(({ time, mode, event, briefIds, ...fields }) => {
@@ -572,6 +723,23 @@ test("review pages show the staged repair and approval refuses changes to the fi
   await assert.rejects(approve({ archive: changedArchive }), /stale approval: re-run the agent/);
   await assert.rejects(approve({ briefId: "d" }), /No automatic repair/);
   assert.equal(await readFile(briefPath, "utf8"), brief.source);
+
+  const controller = new AbortController();
+  const evidencePath = join(root, "workspace", "evidence.csv");
+  const before = await readFile(evidencePath);
+  const cancelRecheck: RecordingArchive = { ...archive, async read(path, readSignal) {
+    if (path.startsWith("http/") && (await readFile(briefPath)).equals(staged)) {
+      controller.abort(new Error("cancelled"));
+      readSignal.throwIfAborted();
+    }
+    return archive.read(path, readSignal);
+  } };
+  await assert.rejects(approve({ archive: cancelRecheck, signal: controller.signal }), /cancelled/);
+  assert.equal(await readFile(briefPath, "utf8"), brief.source);
+  assert.deepEqual(await readFile(evidencePath), before);
+  assert.equal((await loadStore(root, signal)).revisions.a.id, revision);
+  await assert.rejects(readFile(join(root, "state", "store.lock")), { code: "ENOENT" });
+
   await approve();
   const released = await loadStore(root, signal);
   assert.equal(released.holds.a, undefined);
@@ -583,6 +751,7 @@ test("review pages show the staged repair and approval refuses changes to the fi
   assert.equal(events.filter(entry => entry.event === "approval_refused").length, 4);
   assert.equal(events.filter(entry => entry.event === "approval" && entry.revision === revision).length, 1);
   assert.equal(events.filter(entry => entry.event === "release" && entry.revision === revision).length, 1);
+  assert.equal(events.filter(entry => entry.event === "run_end" && entry.status === "cancelled").length, 1);
   assert.equal(await readFile(briefPath, "utf8"), staged.toString("utf8"));
   const evidence = parseEvidence(await readFile(join(root, "workspace", "evidence.csv"), "utf8"));
   assert.equal(evidence.rows.find(row => row.evidence_id === "A-E1")?.value, "0.8");

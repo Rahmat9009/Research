@@ -23,6 +23,8 @@ const list = new RegExp(String.raw`^${number}(?:\s*(?:[,;/]\s*(?:and\s+)?|\band\
 const entity = String.raw`\p{L}[\p{L}\p{N}_-]*(?:\s+(?!(?:and|or|in|of|for|were|was|respectively)\b)[\p{L}\p{N}][\p{L}\p{N}_-]*){0,3}`;
 const valueFirst = new RegExp(String.raw`(?<![\p{L}\p{N}.])(${number})(?:\s+for\s+(${entity})|\s*\(\s*(${entity})\s*\))`, "giu");
 const entityFirst = new RegExp(String.raw`(?:^|[,;]|\band\b)\s*(${entity})\s*[:=]\s*(${number})(?![\p{L}\p{N}]|\.\d)`, "giu");
+const reference = /\b(?:fig(?:ure)?s?|tables?|pages?|pp?)\.?\s+(?:(?:no\.?|#)\s*)?[a-z]?\d+[a-z]?(?:\s*[-–—]\s*[a-z]?\d+[a-z]?)?\b/giu;
+const referenceQuantity = /^(?:(?:supplementary|extended data) )?(?:fig(?:ure)?s?|tables?|pages?)(?: (?:numbers?|labels?|references?|captions?))?$/iu;
 type Pair = { entity: string; value: number };
 
 function normalized(text: string): string {
@@ -34,6 +36,18 @@ export function valueMatches(text: string, value: string | number): RegExpMatchA
   if (amount !== undefined) return [...text.matchAll(numericPattern)].filter(match => numericValue(match[0]) === amount);
   const literal = String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return literal ? [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, "gu"))] : [];
+}
+
+export function hasValueChange(change: Change): boolean {
+  const unit = normalized(change.unit).toLowerCase();
+  const referenceLabel = referenceQuantity.test(normalized(change.quantity));
+  return [change.oldValue, change.newValue].some(value => {
+    if (value === null) return false;
+    const text = normalized(String(value)).replace(reference, " ").trim();
+    if (numericValue(text) !== undefined) return !referenceLabel && unit !== "text";
+    const amount = unit && unit !== "text" && text.toLowerCase().endsWith(unit) ? text.slice(0, -unit.length) : text;
+    return amount.match(numericPattern) !== null;
+  });
 }
 
 function assignments(text: string): Pair[] {
@@ -99,16 +113,38 @@ export function matchingChanges(change: VerifiedChange): MatchChange[] {
   return pairs.length === 1 ? [{ ...change, entity: pairs[0].entity }] : [change];
 }
 
+function replacementQuote(change: Change, text: string, quote: string, start: number): string | undefined {
+  if (change.oldValue === null || change.newValue === null || numericValue(String(change.oldValue)) === undefined ||
+    numericValue(String(change.newValue)) === undefined || !/[‘“'"]/.test(text.charAt(start - 1))) return;
+  const [old, duplicate] = valueMatches(quote, change.oldValue);
+  if (!old || duplicate) return;
+  const end = start + quote.length;
+  // Require an explicit replacement of the quoted wording, with only the value changed.
+  const replacement = /^\.?[’”'"]\.? The correct version (?:instead )?(?:states|reads) [‘“'"](.+?)[’”'"]/iu.exec(text.slice(end));
+  if (!replacement) return;
+  const corrected = replacement[1].replace(/\.$/u, "");
+  const original = quote.replace(/\.$/u, "");
+  if (valueMatches(corrected, change.newValue).some(({ 0: value, index = 0 }) =>
+    corrected.slice(0, index) + old[0] + corrected.slice(index + value.length) === original)) {
+    return text.slice(start - 1, end + replacement[0].length);
+  }
+}
+
 export function verifyChanges(record: ChangeRecord, notice: string): VerifiedChange[] {
   const text = normalized(notice);
   return record.changes.map(change => {
     const quote = normalized(change.quote);
+    const start = quote ? text.indexOf(quote) : -1;
     const group = splitGroup(change);
-    const reason = !quote || !text.includes(quote) ? "quote missing from notice text"
+    const reason = start === -1 ? "quote missing from notice text"
       : group ? group.length ? undefined : "could not verify values for distinct entities in the quote"
       : change.newValue === null || !valueMatches(quote, change.newValue).length ? "new value missing from quote"
       : change.oldValue !== null && !valueMatches(quote, change.oldValue).length ? "old value missing from quote"
       : undefined;
+    if (record.kind === "correction" && reason === "new value missing from quote") {
+      const replacement = replacementQuote(change, text, quote, start);
+      if (replacement) return { ...change, quote: replacement, verified: true, reason: "old and corrected wording appear together in notice text" };
+    }
     return { ...change, verified: !reason, reason: reason ?? "quote and values appear in notice text" };
   });
 }

@@ -138,6 +138,7 @@ test("model requests count retries toward RPM and wait for the provider's retry 
 });
 
 test("a persistently rate-limited model stops after three retries and costs nothing", async t => {
+  t.mock.method(Math, "random", () => 0.5);
   let now = 0;
   const clock = { now: () => now, async sleep(milliseconds: number) { now += milliseconds; } };
   const starts: number[] = [];
@@ -147,10 +148,82 @@ test("a persistently rate-limited model stops after three retries and costs noth
   });
   const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, async () => {},
     credentials, disabledRecordingIO, undefined, clock);
-  assert.deepEqual(await interpreter.interpret(input), { status: "unresolved", reason: "unresolved: model rate-limited" });
-  assert.deepEqual(starts, [0, 1500, 3500, 7500]);
+  assert.deepEqual(await interpreter.interpret(input), { status: "unresolved", reason: "unresolved: model unavailable (HTTP 429)" });
+  assert.deepEqual(starts, [0, 1500, 3750, 8250]);
   assert.equal(fetch.mock.callCount(), 4);
   assert.equal(interpreter.totalCost, 0);
+});
+
+test("HTTP 503 followed by success honors the provider delay and the model RPM limit", async t => {
+  let now = 0;
+  const clock = { now: () => now, async sleep(milliseconds: number) { now += milliseconds; } };
+  const starts: number[] = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    starts.push(now);
+    return starts.length === 1
+      ? new Response(null, { status: 503, headers: { "Retry-After-Ms": "8000" } })
+      : response();
+  });
+  const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
+  const write = t.mock.fn(async () => {});
+  const interpreter = new Interpreter("in-memory", "live", AbortSignal.timeout(5_000), log,
+    { ...credentials, MODEL_MAX_RPM: "10" }, { ...disabledRecordingIO, write }, undefined, clock);
+  assert.equal((await interpreter.interpret(input)).status, "interpreted");
+  assert.equal((await interpreter.interpret({ ...input, title: "Another work" })).status, "interpreted");
+  assert.deepEqual(starts, [0, 8000, 14000]);
+  assert.equal(write.mock.callCount(), 2);
+  assert.equal(interpreter.totalCost, 0.000426);
+  const retries = log.mock.calls.filter(call => call.arguments[0] === "model_retry").map(call => call.arguments[1]);
+  assert.deepEqual(retries.map(retry => [retry?.httpStatus, retry?.retry, retry?.waitMs]), [[503, 1, 8000]]);
+});
+
+test("HTTP 503 on the initial call and all three retries stays unresolved and costs nothing", async t => {
+  t.mock.method(Math, "random", () => 0.5);
+  let now = 0;
+  const clock = { now: () => now, async sleep(milliseconds: number) { now += milliseconds; } };
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
+  const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, log, credentials,
+    disabledRecordingIO, undefined, clock);
+  const reason = "unresolved: model unavailable (HTTP 503)";
+  assert.deepEqual(await interpreter.interpret(input), { status: "unresolved", reason });
+  assert.equal(fetch.mock.callCount(), 4);
+  assert.equal(interpreter.totalCost, 0);
+  assert.equal(interpreter.unavailableReason, undefined);
+  const retries = log.mock.calls.filter(call => call.arguments[0] === "model_retry").map(call => call.arguments[1]);
+  assert.deepEqual(retries.map(retry => [retry?.httpStatus, retry?.retry, retry?.waitMs]), [
+    [503, 1, 1125], [503, 2, 2250], [503, 3, 4500],
+  ]);
+  assert.equal(log.mock.calls.at(-1)?.arguments[1]?.cost, 0);
+});
+
+test("model retries timeouts and drops before and after receiving headers", async t => {
+  let now = 0;
+  const clock = { now: () => now, async sleep(milliseconds: number) { now += milliseconds; } };
+  let timeouts = 0;
+  t.mock.method(AbortSignal, "timeout", () => ++timeouts === 1 ? AbortSignal.abort() : new AbortController().signal);
+  let attempts = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async (_request: Request, init: RequestInit) => {
+    init.signal?.throwIfAborted();
+    if (++attempts === 1) throw new TypeError("connection dropped");
+    if (attempts === 2) return new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError("body dropped")); },
+    }));
+    return response();
+  });
+  const log = t.mock.fn(async (_event: string, _fields?: Record<string, unknown>) => {});
+  const write = t.mock.fn(async () => {});
+  const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, log, credentials,
+    { ...disabledRecordingIO, write }, undefined, clock);
+  assert.equal((await interpreter.interpret(input)).status, "interpreted");
+  assert.equal(fetch.mock.callCount(), 4);
+  assert.equal(write.mock.callCount(), 1);
+  assert.equal(interpreter.totalCost, 0.000213);
+  assert.deepEqual(log.mock.calls.filter(call => call.arguments[0] === "model_retry").map(call => call.arguments[1]?.reason), [
+    "unresolved: model unavailable (request timed out)",
+    "unresolved: model unavailable (network request failed)",
+    "unresolved: model unavailable (response body unavailable)",
+  ]);
 });
 
 for (const status of [401, 403, 404]) {
@@ -174,11 +247,11 @@ for (const status of [401, 403, 404]) {
   });
 }
 
-test("malformed output, missing usage and transient provider errors never produce recordings or cost", async t => {
-  const replies = [response("not structured output"), response(undefined, { prompt_tokens: 123 }), new Response(null, { status: 503 })];
+test("malformed output, missing usage and non-retryable provider errors never produce recordings or cost", async t => {
+  const replies = [response("not structured output"), response(undefined, { prompt_tokens: 123 }), new Response(null, { status: 400 })];
   const fetch = t.mock.method(globalThis, "fetch", async () => replies.shift()!);
   const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, async () => {}, credentials, disabledRecordingIO);
-  for (const reason of [/structured output failed/, /provider token usage unavailable/, /HTTP 503/]) {
+  for (const reason of [/structured output failed/, /provider token usage unavailable/, /HTTP 400/]) {
     const result = await interpreter.interpret(input);
     assert.equal(result.status, "unresolved");
     assert.match(result.reason, reason);

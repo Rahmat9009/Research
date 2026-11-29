@@ -94,7 +94,8 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
       (url, sha256) => log("write", { type: "http_recording", url, sha256 }), () => withStoreLock(root, signal, async () => {
         await log("step_start", { step: "load_workspace" });
         const workspace = await loadWorkspace(root, signal);
-        await log("step", { step: "load_workspace", briefs: workspace.briefs.length, dois: workspace.dois.size, issues: workspace.issues });
+        await log("step", { step: "load_workspace", briefs: workspace.briefs.length, briefIds: workspace.briefs.map(brief => brief.id),
+          dois: workspace.dois.size, issues: workspace.issues });
         const plans = new Map(workspace.briefs.map(brief => [brief.id, planBrief(brief)]));
         const checks = new Map<string, DoiCheck>();
         for (const entry of workspace.dois.values()) {

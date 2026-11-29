@@ -1,0 +1,66 @@
+{
+  "traces": [
+    "2026-11-29T11-28-02-960Z-42038cd7-44d5-4383-b45e-e0779aa99234.jsonl",
+    "2026-11-29T11-30-10-426Z-876a738b-be6d-4ed4-8b7c-7675782675be.jsonl",
+    "2026-11-29T11-32-52-671Z-c1631425-b250-4331-9fdc-ec6506703338.jsonl",
+    "2026-11-29T11-35-16-262Z-3407b2f0-7ed7-4bb4-98fe-ff2d6df20ae3.jsonl",
+    "2026-11-29T11-37-20-122Z-ba0d9059-9359-49b9-b68d-a5987e3f2a10.jsonl"
+  ],
+  "notices": [
+    {
+      "doi": "10.1038/s43247-024-01808-7",
+      "noticeDoi": "10.1038/s43247-024-01899-2",
+      "record": {
+        "kind": "correction",
+        "resultsAffected": "no",
+        "changes": [
+          {
+            "location": "Abstract",
+            "quantity": "additional warming",
+            "scenario": "carbon dioxide removal with a typical 100-year storage duration",
+            "unit": "°C",
+            "oldValue": 1.1,
+            "newValue": 0.8,
+            "quote": "With a typical 100-year storage duration, net zero CO2 emissions with 6 GtCO2 per year residual emissions result in an additional warming of 1.1 °C by 2500 compared to permanent storage [...]",
+            "verified": false,
+            "reason": "new value missing from quote"
+          },
+          {
+            "location": "Results and Discussion section, subsection 'Reducing global to net zero emission with CDR with different CO2 storage durations'",
+            "quantity": "additional warming",
+            "scenario": "carbon dioxide removal with a mean CO2 storage duration of 100 years",
+            "unit": "°C",
+            "oldValue": 1.1,
+            "newValue": 0.8,
+            "quote": "In the scenario with 6 GtCO2/year of hard-to-avoid emissions, CDR with a mean CO2 storage duration of 100 years leads to an additional warming of 1.1 °C over 400 years compared to a neutralization with permanent removals.",
+            "verified": false,
+            "reason": "new value missing from quote"
+          }
+        ]
+      },
+      "noticeText": "The original version of this Article contained an error in the Abstract and in the Results and Discussion section, where an incorrect additional warming value of 1.1 °C, instead of the correct value of 0.8 °C, was given for carbon dioxide removal with a typical 100-year storage duration. The conclusions of the research article remain unaffected.\n\nSpecifically, the original version of the abstract contained an error in the 5th sentence, which incorrectly stated ‘With a typical 100-year storage duration, net zero CO2 emissions with 6 GtCO2 per year residual emissions result in an additional warming of 1.1 °C by 2500 compared to permanent storage […].’ The correct version states ‘With a typical 100-year storage duration, net zero CO2 emissions with 6 GtCO2 per year residual emissions result in an additional warming of 0.8 °C by 2500 compared to permanent storage […]’.\n\nAnalogously, the original version of this Article contained the same error in the Results and Discussion section, subsection ‘Reducing global to net zero emission with CDR with different CO2 storage durations’, which incorrectly read ‘In the scenario with 6 GtCO2/year of hard-to-avoid emissions, CDR with a mean CO2 storage duration of 100 years leads to an additional warming of 1.1 °C over 400 years compared to a neutralization with permanent removals.’ The correct version instead states ‘In the scenario with 6 GtCO2/year of hard-to-avoid emissions, CDR with a mean CO2 storage duration of 100 years leads to an additional warming of 0.8 °C over 400 years compared to a neutralization with permanent removals’."
+    },
+    {
+      "doi": "10.1038/s41598-023-49725-7",
+      "noticeDoi": "10.1038/s41598-024-52284-0",
+      "record": {
+        "kind": "correction",
+        "resultsAffected": "unclear",
+        "changes": [
+          {
+            "location": "Supplementary Figure 7 caption",
+            "quantity": "caption",
+            "scenario": "correction",
+            "unit": "text",
+            "oldValue": "incorrect",
+            "newValue": "corrected",
+            "quote": "the caption of Supplementary Information file published with this Article contained an error where the caption of Supplementary Figure 7 was incorrect. This error has now been corrected in the Supplementary Information file that accompanies the original Article.",
+            "verified": false,
+            "reason": "quote missing from notice text"
+          }
+        ]
+      },
+      "noticeText": "The Supplementary Information file published with this Article contained an error where the caption of Supplementary Figure 7 was incorrect.\n\nThis error has now been corrected in the Supplementary Information file that accompanies the original Article."
+    }
+  ]
+}

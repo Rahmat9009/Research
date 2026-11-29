@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { checkedProviderFetch, redact, replayHttp, traceReplayedModelInput, type HttpMode } from "../net/http.js";
+import { checkedProviderFetch, redact, replayHttp, traceReplayedModelInput, type HttpMode, type ProviderFailure } from "../net/http.js";
+import { maxRetries, retryableProviderStatus, retryWaitMs, waitForRetry } from "../net/retry.js";
 import { modelNameSchema, modelUsageSchema, providerSchema, sha256, type RunRecording } from "../recordings/index.js";
 import { traceCall, type Log } from "../trace/index.js";
 import { atomicWriteOnce, missing } from "../workspace/files.js";
@@ -43,15 +43,9 @@ export const modelRecordingSchema = z.strictObject({ provider: providerSchema, m
   usage: modelUsageSchema, costUsd: z.number().nonnegative() });
 type Recording = z.infer<typeof modelRecordingSchema>;
 type LiveConfig = { provider: Recording["provider"]; model: string; apiKey: string; input: number; output: number; max: number; intervalMs: number };
-type ModelCall = { recording: Recording } | { reason: string; status?: number; retryDelayMs?: number };
+type ModelCall = { recording: Recording } | { reason: string; status?: number; retryDelayMs?: number; retryable?: boolean };
 type ModelClock = { now(): number; sleep(milliseconds: number, signal: AbortSignal): Promise<void> };
-const modelClock: ModelClock = { now: () => performance.now(), async sleep(milliseconds, signal) {
-  while (milliseconds > 0) {
-    const slice = Math.min(milliseconds, 2_147_483_647);
-    await delay(Math.ceil(slice), undefined, { signal });
-    milliseconds -= slice;
-  }
-} };
+const modelClock: ModelClock = { now: () => performance.now(), sleep: waitForRetry };
 type RecordingIO = {
   read(path: string, signal: AbortSignal): Promise<string>;
   write(path: string, content: string, signal: AbortSignal): Promise<boolean | void>;
@@ -160,9 +154,10 @@ export class Interpreter {
       let attempt: ModelCall;
       try {
         attempt = await this.liveModel(prompt, hash, this.live);
-        for (let retry = 0; !("recording" in attempt) && attempt.status === 429 && retry < 3; retry++) {
-          const milliseconds = Math.max(1_000 * 2 ** retry, attempt.retryDelayMs ?? 0);
-          await this.log("model_retry", { promptHash: hash, httpStatus: 429, retry: retry + 1, waitMs: milliseconds });
+        for (let retry = 0; !("recording" in attempt) && attempt.retryable && retry < maxRetries; retry++) {
+          const milliseconds = retryWaitMs(retry, attempt.retryDelayMs);
+          await this.log("model_retry", { promptHash: hash, httpStatus: attempt.status, reason: attempt.reason,
+            retry: retry + 1, waitMs: milliseconds });
           await this.clock.sleep(milliseconds, this.signal);
           attempt = await this.liveModel(prompt, hash, this.live);
         }
@@ -267,8 +262,7 @@ export class Interpreter {
       outputTokens: this.maxOutputTokens }, config);
     this.checkBudget(reservation(system + prompt), config);
     let budgetError: BudgetExceeded | undefined;
-    let httpStatus: number | undefined;
-    let retryDelayMs = 0;
+    let failure: ProviderFailure | undefined;
     let reserved = 0;
     const secrets = this.configuredSecrets();
     secrets.add(apiKey);
@@ -286,7 +280,7 @@ export class Interpreter {
       this.nextModelAt = start + config.intervalMs;
       if (start > now) await this.clock.sleep(start - now, this.signal);
       this.signal.throwIfAborted();
-    }, (status, retry) => { httpStatus = status; retryDelayMs = retry; }, hash, secrets);
+    }, observed => { failure = observed; }, hash, secrets);
     const settings = { baseURL, apiKey, fetch: customFetch };
     const model = provider === "openai" ? createOpenAI(settings).chat(modelName)
       : provider === "anthropic" ? createAnthropic(settings)(modelName)
@@ -310,9 +304,14 @@ export class Interpreter {
     } catch {
       this.signal.throwIfAborted();
       if (budgetError) throw budgetError;
-      const status = httpStatus !== undefined && httpStatus >= 400 ? httpStatus : undefined;
-      return { status, retryDelayMs, reason: status === 429 ? "unresolved: model rate-limited"
-        : status ? `unresolved: model request failed (HTTP ${status})` : "unresolved: model request or structured output failed" };
+      if (failure && "transport" in failure) {
+        return { retryable: true, reason: `unresolved: model unavailable (${failure.transport})` };
+      }
+      const status = failure?.status;
+      if (retryableProviderStatus(status)) {
+        return { status, retryable: true, retryDelayMs: failure?.retryDelayMs, reason: `unresolved: model unavailable (HTTP ${status})` };
+      }
+      return { status, reason: status ? `unresolved: model request failed (HTTP ${status})` : "unresolved: model request or structured output failed" };
     }
   }
 }

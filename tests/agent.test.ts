@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { approveRevision } from "../src/agent/approve.js";
-import { verifyChanges, type ChangeRecord } from "../src/agent/changes.js";
+import { changeRecordSchema, verifiedChangeRecordSchema, verifyChanges, type ChangeRecord } from "../src/agent/changes.js";
 import { matchNotice, selectNotice } from "../src/agent/match.js";
 import { runAgent } from "../src/agent/run.js";
 import { stageRepair } from "../src/agent/stage.js";
@@ -276,14 +276,24 @@ test("the frozen run replays the decisions, interpretations, attempts and prompt
   const replayTrace = parseTrace(await readFile(result.tracePath, "utf8"));
   assert.equal(result.manifestId, manifest.id);
   assert.equal(fetch.mock.callCount(), 0);
-  // The older trace used an underspecified reason for rows excluded after a complete match.
-  const expected = comparableTrace(liveTrace).map(entry => entry.reason === "no verified correction matches this row"
-    ? { ...entry, reason: "all verified correction changes are accounted for by other evidence rows" } : entry);
+  const warmingReason = "row matches the original value in the verified correction";
+  const expected = comparableTrace(liveTrace).map(entry => {
+    if (entry.reason === "no verified correction matches this row") {
+      return { ...entry, reason: "all verified correction changes are accounted for by other evidence rows" };
+    }
+    // The recorded model reply is unchanged, but the replacement wording now verifies both changes.
+    if (entry.noticeDoi === "10.1038/s43247-024-01899-2" && entry.outcome === "unverified") {
+      return { ...entry, outcome: "verified", reason: "old and corrected wording appear together in notice text" };
+    }
+    if (entry.evidenceId === "A-E1") return { ...entry, outcome: "affected", reason: warmingReason };
+    if (entry.briefId === "a" && entry.outcome === "held") return { ...entry, reason: warmingReason };
+    return entry;
+  });
   const recordedBriefs = new Set(liveTrace.filter(entry => entry.event === "export_result").map(entry => entry.briefId));
   assert.deepEqual(comparableTrace(replayTrace).filter(entry => !entry.briefId || recordedBriefs.has(entry.briefId)), expected);
 });
 
-test("the frozen run reproduces the expected holds, exports, notices and warming repair", async t => {
+test("the frozen run reproduces the expected holds, exports, notices and recorded repair outcomes", async t => {
   const archive = diskArchive(recordingsDir);
   if (!(await archive.runs()).length) { t.skip("Capture and freeze a live run to enable the ground-truth check"); return; }
   const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("replay called the network"));
@@ -296,13 +306,18 @@ test("the frozen run reproduces the expected holds, exports, notices and warming
   const store = await loadStore(root, signal);
   assert.deepEqual(Object.keys(store.holds).sort(), ["a", "c", "d"]);
   assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html", "f.html", "review"]);
-  const review = store.reviews[store.holds.a.reviewKeys[0]];
-  assert.equal(review.agreement, "agrees");
-  assert.equal(review.stagedPaths.length, 3);
-  for (const path of review.stagedPaths) {
-    const text = await readFile(join(root, path), "utf8");
-    assert.match(text, /\b0\.8\b/);
-    assert.doesNotMatch(text, /\b1\.1\b/);
+  const manifest = await loadManifest(archive, result.manifestId, signal);
+  const liveTrace = parseTrace(await archive.read(`traces/${manifest.traceFile}`, signal));
+  const warming = store.reviews[store.holds.a.reviewKeys[0]];
+  assert.equal(warming.agreement, "agrees");
+  assert.equal(warming.stagedPaths.length, 3);
+  assert.deepEqual(warming.values.map(({ evidenceId, proposed }) => [evidenceId, proposed]), [["A-E1", 0.8]]);
+  for (const id of ["c", "d"]) {
+    const recorded = liveTrace.find(entry => entry.event === "stage_check" && entry.briefId === id);
+    const stagedFiles = liveTrace.filter(entry => entry.event === "write" && entry.type === "staged_file" && entry.briefId === id);
+    const review = store.reviews[store.holds[id].reviewKeys[0]];
+    assert.equal(review.agreement, recorded?.agreement ?? null);
+    assert.equal(review.stagedPaths.length, stagedFiles.length);
   }
 });
 
@@ -311,8 +326,9 @@ test("review pages show the staged repair and approval refuses changes to the fi
   const initial = (await loadWorkspace(root, signal)).briefs.find(item => item.id === "a")!;
   const briefPath = join(root, "workspace", "briefs", initial.path);
   await writeFile(briefPath, initial.source.replace(/^title: .*$/m, 'title: "<script>untrusted</script>"'));
-  const archive = diskArchive(recordingsDir);
-  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv, archive, trigger: "schedule" });
+  const archive = diskArchive(join(repo, "recordings"));
+  const runId = "2026-11-29T03-46-40-998Z-a13851a2-490b-42b1-b6b4-a9bb96146a5e";
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv, archive, runId, trigger: "schedule" });
   const store = await loadStore(root, signal);
   const revision = store.revisions.a.id;
   assert.equal(parseTrace(await readFile(run.tracePath, "utf8"))[0].trigger, "schedule");
@@ -335,7 +351,7 @@ test("review pages show the staged repair and approval refuses changes to the fi
   assert.match(retractionPage, /No automatic repair: remove or replace this claim\./);
 
   const approve = (options: Partial<Parameters<typeof approveRevision>[0]> = {}) =>
-    approveRevision({ root, briefId: "a", revision, mode: "replay", env: replayEnv, archive, ...options });
+    approveRevision({ root, briefId: "a", revision, mode: "replay", env: replayEnv, archive, runId, ...options });
   const brief = (await loadWorkspace(root, signal)).briefs.find(item => item.id === "a")!;
   const stagedPath = join(root, "staging", "a", "brief.md");
   const staged = await readFile(stagedPath);
@@ -346,7 +362,7 @@ test("review pages show the staged repair and approval refuses changes to the fi
   await assert.rejects(approve(), /stale approval: re-run the agent/);
   await writeFile(briefPath, brief.source);
 
-  const manifest = await loadManifest(archive, undefined, signal);
+  const manifest = await loadManifest(archive, runId, signal);
   const discovery = manifest.entries.find(entry => entry.kind === "http" && entry.method === "GET" &&
     new URL(entry.url).searchParams.get("filter") === `updates:${brief.dois[0]}`);
   assert.ok(discovery?.kind === "http" && discovery.outcome === "success");
@@ -387,7 +403,7 @@ test("review pages show the staged repair and approval refuses changes to the fi
   await writeFile(join(root, "workspace", "briefs", retracted.path),
     "---\nid: d\ntitle: Updated brief\nevidence: []\n---\n\nThe finding was removed.\n");
   await writeFile(join(root, "workspace", "evidence.csv"), serializeEvidence(evidence.rows.filter(row => row.brief_id !== "d")));
-  await runAgent({ root, mode: "replay", signal, env: replayEnv, archive });
+  await runAgent({ root, mode: "replay", signal, env: replayEnv, archive, runId });
   const afterEdit = await loadStore(root, signal);
   assert.equal(afterEdit.holds.d, undefined);
   assert.ok(afterEdit.audit.some(entry => entry.event === "release" && entry.briefId === "d"));
@@ -689,6 +705,75 @@ test("a live verified correction without a match holds every result row and remo
   assert.match(review, /&lt;em&gt;Unverified quotation&lt;\/em&gt;/);
   assert.doesNotMatch(review, /<em>Unverified quotation/);
   assert.match(review, /<strong>Unverified<\/strong><br>quote missing from notice text/);
+});
+
+async function recordedCorrection(noticeDoi: string) {
+  const path = join(repo, "tests", "fixtures", "notice-interpretations-2026-11-29.json");
+  const { notices } = JSON.parse(await readFile(path, "utf8")) as {
+    notices: { doi: string; noticeDoi: string; record: unknown; noticeText: string }[];
+  };
+  const fixture = notices.find(item => item.noticeDoi === noticeDoi);
+  assert.ok(fixture);
+  const { doi, record, noticeText } = fixture;
+  const recorded = verifiedChangeRecordSchema.parse(record);
+  const extracted = changeRecordSchema.parse({ ...recorded,
+    changes: recorded.changes.map(({ verified, reason, ...change }) => change) });
+  const notice = { doi: noticeDoi, type: "correction", sources: ["publisher"] };
+  return { doi, notice, recorded, extracted, noticeText };
+}
+
+test("the recorded Abstract and Results changes stage one verified warming repair", async t => {
+  const root = await fixture(t, "warming");
+  const { doi, notice, recorded, extracted, noticeText } = await recordedCorrection("10.1038/s43247-024-01899-2");
+  const { rows, briefs } = (await loadWorkspace(root, signal)).dois.get(doi)!;
+  const changes = verifyChanges(extracted, noticeText);
+  assert.equal(recorded.changes.length, 2);
+  assert.ok(changes.every(change => change.verified && change.quote.includes("0.8 °C")));
+  const decisions = matchNotice(notice, { status: "interpreted", record: { ...extracted, changes } }, rows);
+  const repairs = decisions.filter(({ outcome }) => outcome === "affected");
+  assert.deepEqual(repairs.map(({ row, change }) => [row.evidence_id, change?.newValue]), [["A-E1", 0.8]]);
+  const staged = await stageRepair(root, briefs.find(brief => brief.id === "a")!, repairs, signal, async () => {});
+  assert.equal(staged.agreement, "agrees");
+  assert.equal(staged.paths.length, 3);
+  assert.equal(parseEvidence(staged.files.evidence.toString("utf8")).rows.find(row => row.evidence_id === "A-E1")?.value, "0.8");
+
+  const withoutReplacement = noticeText.replace(/The correct version[^‘]+‘[^’]+’/gu, "");
+  assert.deepEqual(verifyChanges(extracted, withoutReplacement), recorded.changes);
+  assert.equal(verifyChanges(extracted, noticeText.replace("0.8 °C over 400 years", "0.8 °C over 40 years"))[1].verified, false);
+
+  const [abstract, results] = changes;
+  for (const [newValue, outcome] of [["0.80", "affected"], [0.9, "review"]] as const) {
+    const options = { ...extracted, changes: [abstract, { ...results, newValue }] };
+    const [decision] = matchNotice(notice, { status: "interpreted", record: options }, rows);
+    assert.equal(decision.outcome, outcome);
+    if (outcome === "review") assert.match(decision.reason, /ambiguous correction: conflicting changes/);
+  }
+});
+
+test("the recorded unverified caption change clears unrelated evidence and reviews the cited figure", async () => {
+  const { doi, notice, recorded, extracted, noticeText } = await recordedCorrection("10.1038/s41598-024-52284-0");
+  const { rows: [result] } = (await loadWorkspace(repo, signal)).dois.get(doi)!;
+  const changes = verifyChanges(extracted, noticeText);
+  assert.deepEqual(changes, recorded.changes);
+  const decisions = matchNotice(notice, { status: "interpreted", record: recorded },
+    [result, { ...result, evidence_id: "F-E2", scenario: "Supplementary Figure 7" }]);
+  assert.deepEqual(decisions.map(({ row, outcome, hold }) => [row.evidence_id, outcome, hold]),
+    [["F-E1", "unaffected", false], ["F-E2", "review", true]]);
+  assert.match(decisions[0].reason, /changes no value this row uses/);
+  assert.equal(decisions[1].reason, "correction changes text related to this row");
+
+  for (const label of ["Figure", "Table", "Page"]) {
+    const quote = `The reference to ${label} 7 now reads ${label} 8.`;
+    for (const values of [{ oldValue: `${label} 7`, newValue: `${label} 8` }, { oldValue: 7, newValue: 8 }]) {
+      const record = { ...extracted, changes: [{ ...extracted.changes[0], ...values,
+        location: `Supplementary ${label} 7`, quantity: `${label} number`, unit: "", quote }] };
+      const changes = verifyChanges(record, quote);
+      assert.ok(changes[0].verified);
+      const [decision] = matchNotice(notice, { status: "interpreted", record: { ...record, changes } }, [result]);
+      assert.equal(decision.outcome, "unaffected");
+      assert.equal(decision.hold, false);
+    }
+  }
 });
 
 test("a verified caption correction clears unrelated result evidence and reviews the cited figure", async () => {

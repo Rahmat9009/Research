@@ -1,7 +1,7 @@
 import type { Notice } from "../sources/crossref.js";
 import { normalizeText } from "../sources/text.js";
 import { numericValue, type Evidence } from "../workspace/evidence.js";
-import { hasEntity, matchingChanges, type MatchChange } from "./changes.js";
+import { hasEntity, hasValueChange, matchingChanges, type MatchChange } from "./changes.js";
 import type { Interpretation } from "./interpret.js";
 
 export type Decision = {
@@ -57,7 +57,7 @@ for (const [index, ten] of tens.entries()) {
   for (const [digit, word] of ordinalWords.slice(0, 9).entries()) ordinals.set(ten + "-" + word, String(base + digit + 1));
 }
 const ordinal = `(?:\\d+(?:st|nd|rd|th)|${[...ordinals.keys()].sort((a, b) => b.length - a.length).join("|").replaceAll("-", "[- ]")})`;
-const coordinate = "(row|table|figure|column|section|panel)";
+const coordinate = "(row|table|figure|page|column|section|panel)";
 const labelFirst = new RegExp(`\\b${coordinate}\\s+(?:no\\.\\s*)?(${ordinal}|[a-z]*\\d+[a-z]?)\\b`, "g");
 const ordinalFirst = new RegExp(`\\b(${ordinal})\\s+${coordinate}\\b`, "g");
 const generic = new Set(["row", "rows", "table", "figure", "column", "section", "panel", "number", "count", "value", "values", "result", "data"]);
@@ -132,11 +132,11 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
   const kind = ["correction", "retraction", "expression_of_concern"].includes(type) ? type : record?.kind ?? type;
   const results = rows.filter(row => row.role === "result");
   const changes = kind === "correction" ? record?.changes.flatMap(matchingChanges) ?? [] : [];
-  const verified = changes.filter(change => change.verified);
-  const textOnly = changes.length > 0 && changes.every(change => change.verified &&
-    [change.oldValue, change.newValue].every(value => value === null || !/\p{Nd}/u.test(String(value))));
+  const valueChanges = changes.filter(hasValueChange);
+  const verified = valueChanges.filter(change => change.verified);
+  const textOnly = changes.length > 0 && valueChanges.length === 0;
   const matches = new Map<string, Decision>();
-  let accountedFor = verified.length > 0 && verified.length === changes.length;
+  let accountedFor = verified.length > 0 && verified.length === valueChanges.length;
   if (kind === "correction") {
     for (const change of verified) {
       const candidates = results.flatMap(row => {
@@ -147,13 +147,15 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
       if (best.length !== 1) accountedFor = false;
       for (const { row } of best) {
         const previous = matches.get(row.evidence_id);
-        const next = best.length > 1 ? decision(row, "review", true, "ambiguous correction: equally good evidence rows", change)
-          : sameValue(row.value, change.newValue) ? decision(row, "unaffected", false, "row already equals the corrected value", change)
-          : decision(row, "affected", true, change.oldValue === null ? "verified correction matches location and quantity"
-            : "row matches the original value in the verified correction", change);
-        if (!previous) matches.set(row.evidence_id, next);
-        else if (previous.outcome !== next.outcome || previous.change?.newValue !== change.newValue ||
-          (previous.change.entity && change.entity && previous.change.entity !== change.entity)) {
+        if (previous?.outcome === "review") continue;
+        if (best.length > 1) {
+          matches.set(row.evidence_id, decision(row, "review", true, "ambiguous correction: equally good evidence rows", change));
+        } else if (!previous) {
+          const next = sameValue(row.value, change.newValue) ? decision(row, "unaffected", false, "row already equals the corrected value", change)
+            : decision(row, "affected", true, change.oldValue === null ? "verified correction matches location and quantity"
+              : "row matches the original value in the verified correction", change);
+          matches.set(row.evidence_id, next);
+        } else if (previous.change && !sameValue(String(previous.change.newValue), change.newValue)) {
           accountedFor = false;
           matches.set(row.evidence_id, decision(row, "review", true, "ambiguous correction: conflicting changes for the evidence row"));
         }
@@ -179,7 +181,9 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
       }
       const matched = matches.get(row.evidence_id);
       if (matched) return matched;
-      if (textOnly) return decision(row, "review", true, "correction changes text related to this row");
+      if (textOnly || (accountedFor && changes.some(change => !hasValueChange(change) && related(change, row)))) {
+        return decision(row, "review", true, "correction changes text related to this row");
+      }
       if (accountedFor) return decision(row, "unaffected", false, "all verified correction changes are accounted for by other evidence rows");
       return decision(row, "review", true, "correction changes values that could not be matched; this row can't be ruled out");
     }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, mock, test } from "node:test";
-import { getText } from "../src/net/http.js";
+import { getText, withHttpTrace } from "../src/net/http.js";
+import { RunRecording, type RecordingArchive } from "../src/recordings/index.js";
 import { discoverNotices } from "../src/sources/crossref.js";
 import { fetchNoticeText } from "../src/sources/notices.js";
 import { articleText, stripMarkup } from "../src/sources/text.js";
@@ -116,3 +117,42 @@ test("an aborted signal throws Cancelled through the network and source layers",
   await assert.rejects(discoverNotices(original, signal), cancelled);
   await assert.rejects(fetchNoticeText(noticeDoi, original, signal), cancelled);
 });
+
+for (const recover of [true, false]) {
+  test(recover ? "Crossref recovers after three transport failures and replays all attempts" :
+    "Crossref marks discovery unresolved after exhausting three transport retries", { timeout: 15_000 }, async t => {
+    let timeouts = 0;
+    t.mock.method(AbortSignal, "timeout", () => ++timeouts === 1 ? AbortSignal.abort() : new AbortController().signal);
+    let attempts = 0;
+    const request = t.mock.method(globalThis, "fetch", async (_url: URL, init: RequestInit) => {
+      init.signal?.throwIfAborted();
+      if (++attempts === 1) throw new TypeError("connection dropped");
+      if (attempts === 2) return new Response(new ReadableStream({
+        start(controller) { controller.error(new TypeError("body dropped")); },
+      }));
+      if (!recover) throw new TypeError("connection dropped again");
+      return Response.json({ message: { items: [] } });
+    });
+    const files = new Map<string, string>();
+    const archive: RecordingArchive = {
+      async writeOnce(path, text) { files.set(path, text); return true; },
+      async read(path) { assert.ok(files.has(path)); return files.get(path)!; },
+      async runs() { return []; },
+    };
+    const recording = new RunRecording(archive, { version: 1, id: "crossref-retries",
+      traceFile: "crossref-retries.jsonl", startedAt: "2026-01-01T00:00:00.000Z", keenablePublic: true, entries: [] });
+    const noop = async () => {};
+    const run = (mode: "live" | "replay", recording: RunRecording) =>
+      withHttpTrace(mode, noop, noop, () => discoverNotices(original, t.signal), undefined, recording);
+    const result = await run("live", recording);
+    assert.deepEqual(result, recover ? { status: "no known notice", notices: [] }
+      : { status: "unresolved", reason: "network request failed", notices: [] });
+    assert.deepEqual(recording.manifest.entries.flatMap(entry => entry.kind === "http" && entry.outcome === "failure"
+      ? [[entry.reason, entry.retry]] : []), [
+      ["request timed out", true], ["network request failed", true], ["response body unavailable", true],
+      ...(recover ? [] : [["network request failed", false]]),
+    ]);
+    assert.deepEqual(await run("replay", new RunRecording(archive, recording.manifest)), result);
+    assert.equal(request.mock.callCount(), 4);
+  });
+}

@@ -1,5 +1,6 @@
 import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { holdReason } from "../policy/holds.js";
 import { noticeLink } from "../policy/reviews.js";
 import { findHold, heldReviews, type BriefEdit, type Review, type Store } from "../policy/store.js";
 import { idPattern, numericValue, uses } from "../workspace/evidence.js";
@@ -67,7 +68,7 @@ function notice(review: Review, brief: Brief): string {
       ? `<ul>${review.unresolvedItems.map(item => `<li>${escape(item)}</li>`).join("")}</ul>` : "<p>None</p>"}</section>`;
 }
 
-function heldBrief(brief: Brief, store: Store): string {
+function heldBrief(brief: Brief, store: Store, reason: string): string {
   const reviews = heldReviews(store, brief.id);
   const proposed = new Map(reviews.filter(review => review.stagedPaths.length).flatMap(review =>
     review.values.flatMap(value => value.proposed !== null && numericValue(String(value.proposed)) !== undefined
@@ -75,13 +76,15 @@ function heldBrief(brief: Brief, store: Store): string {
   const hasChart = brief.rows.some(row => uses(row, "chart"));
   const revised = brief.rows.map(row => ({ ...row, value: proposed.get(row.evidence_id) ?? row.value }));
   const revision = Object.hasOwn(store.revisions, brief.id) ? store.revisions[brief.id] : undefined;
-  return `<h1>${escape(brief.title)}</h1><p><strong>Held</strong> · ${escape(findHold(store, brief.id)!.reason)}</p>
+  const inherited = reason.startsWith("held: existing hold from run ");
+  return `<h1>${escape(brief.title)}</h1><p>${inherited ? escape(reason) : `<strong>Held</strong> · ${escape(reason)}`}</p>
+    ${inherited ? "<h2>Existing hold details</h2>" : ""}
     ${reviews.map(review => notice(review, brief)).join("")}
     <h2>Charts</h2><div class="pair"><figure><figcaption>Original chart</figcaption>
     ${hasChart ? renderChart(brief.rows) : "<p>No chart in this brief.</p>"}</figure>
     <figure><figcaption>Regenerated chart</figcaption>
     ${hasChart && proposed.size ? renderChart(revised) : "<p>No chart repair was staged.</p>"}</figure></div>
-    ${revision && !reviews.some(review => review.kind === "retraction") ? `<h2>Approval command</h2>
+    ${revision && !inherited && !reviews.some(review => review.kind === "retraction") ? `<h2>Approval command</h2>
     <pre><code>npm run approve -- ${escape(brief.id)} --revision ${escape(revision.id)}</code></pre>` : ""}`;
 }
 
@@ -91,10 +94,14 @@ export async function writeReviewPages(root: string, briefs: Brief[], store: Sto
   await mkdir(directory, { recursive: true });
   const byId = new Map(summaries.map(summary => [summary.briefId, summary]));
   const held = new Set(briefs.filter(brief => findHold(store, brief.id)).map(brief => brief.id));
+  const whyHeld = (brief: Brief) => {
+    const summary = byId.get(brief.id);
+    return summary?.decision === "held" ? summary.reason : holdReason(brief, store);
+  };
   for (const brief of briefs) {
     if (!held.has(brief.id) || brief.id === "index") continue;
     await atomicWrite(join(directory, `${brief.id}.html`), document(brief.title,
-      `<nav><a href="./index.html">All briefs</a></nav>${heldBrief(brief, store)}`), signal);
+      `<nav><a href="./index.html">All briefs</a></nav>${heldBrief(brief, store, whyHeld(brief)!)}`), signal);
   }
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const id = entry.name.slice(0, -5);
@@ -111,7 +118,7 @@ export async function writeReviewPages(root: string, briefs: Brief[], store: Sto
         throw error;
       });
     const outcome = hold ? "held" : summary?.export.status === "exported" || existing ? "exported" : "clear";
-    const reason = hold?.reason ?? (summary?.export.status === "exported" ? summary.reason : summary?.export.reason)
+    const reason = whyHeld(brief) ?? (summary?.export.status === "exported" ? summary.reason : summary?.export.reason)
       ?? failure ?? (existing ? "Existing export passed the freshness check" : "No export was attempted");
     const checked = lastSuccessfulCheck(brief, store);
     const href = hold ? (brief.id === "index" ? "#held-index" : `./${brief.id}.html`)
@@ -123,5 +130,5 @@ export async function writeReviewPages(root: string, briefs: Brief[], store: Sto
   const indexBrief = briefs.find(brief => brief.id === "index" && held.has(brief.id));
   await atomicWrite(join(directory, "index.html"), document("Brief reviews", `<h1>Brief reviews</h1>
     <table><thead><tr><th>Brief</th><th>Status</th><th>Reason</th><th>Last successful check</th><th>Links</th></tr></thead>
-    <tbody>${rows.join("")}</tbody></table>${indexBrief ? `<section id="held-index">${heldBrief(indexBrief, store)}</section>` : ""}`), signal);
+    <tbody>${rows.join("")}</tbody></table>${indexBrief ? `<section id="held-index">${heldBrief(indexBrief, store, whyHeld(indexBrief)!)}</section>` : ""}`), signal);
 }

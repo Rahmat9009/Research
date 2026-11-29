@@ -11,6 +11,7 @@ type TraceEntry = {
   time: string;
   mode?: string;
   command?: string;
+  fresh?: boolean;
   step?: string;
   status?: string;
   reason?: string;
@@ -154,11 +155,19 @@ if (!selected) throw new Error(options.run ? `No live trace for run ${options.ru
 
 // The fix was exercised locally before it was committed. This is the first trace with its change records.
 const firstFixedRun = "2026-11-29T03:45:01.417Z";
-const stability = runs.filter(run => run.start.time >= firstFixedRun).map(run => {
+const stabilityRuns = runs.filter(run => run.start.time >= firstFixedRun);
+const freshLabel = (run: LiveTrace) => run.start.fresh === undefined ? "Unrecorded" : run.start.fresh ? "Yes" : "No";
+let freshRuns = 0;
+let fullMatches = 0;
+const stability = stabilityRuns.map(run => {
   const included = labelsInRun(run, labels);
   const excluded = labels.filter(label => !included.includes(label));
   const mismatches = differences(run, included);
   const exportCorrect = mismatches.every(match => match.exportMatches);
+  const eligible = run.start.fresh === true && included.length > 0;
+  const fullMatch = eligible && run.end?.status === "completed" && mismatches.length === 0;
+  if (eligible) freshRuns++;
+  if (fullMatch) fullMatches++;
   const staleExport = included.some(label => label.expected_export === "held" && run.exports.get(label.brief_id) === "exported");
   const outage = run.outages.length ? (staleExport ? "outage: stale export allowed" : "outage: failed closed") : "—";
   const details = [
@@ -166,7 +175,7 @@ const stability = runs.filter(run => run.start.time >= firstFixedRun).map(run =>
     ...mismatches.map(match => match.detail),
     ...excluded.map(label => `${label.brief_id} added later`),
   ];
-  return `| ${traceLink(run)} | ${included.length ? (exportCorrect ? "Yes" : "No") : "—"} | ${included.length ? (mismatches.length ? "No" : "Yes") : "—"} | ${outage} | ${details.join(". ") || "—"} |`;
+  return `| ${traceLink(run)} | ${freshLabel(run)} | ${included.length ? (exportCorrect ? "Yes" : "No") : "—"} | ${eligible ? (fullMatch ? "Yes" : "No") : "—"} | ${outage} | ${details.join(". ") || "—"} |`;
 });
 const selectedLabels = labelsInRun(selected, labels);
 const agreeingRepairs = new Set([...selected.repairs].filter(([, agreement]) => agreement === "agrees").map(([id]) => id));
@@ -195,6 +204,7 @@ const report = [
   "",
   "| Metric | Recorded value |",
   "| --- | ---: |",
+  `| Started fresh | ${freshLabel(selected)} |`,
   `| DOIs scanned | ${selected.doisScanned} |`,
   `| Notices found | ${selected.noticesFound} |`,
   `| Unresolved scans | ${selected.scansUnresolved} |`,
@@ -204,10 +214,12 @@ const report = [
   "",
   "## Stability after the fail-safe fix",
   "",
-  "The first two runs used the fix before it was committed as `29345e3`. Each run is scored on the briefs that existed when it started. A full match also requires the expected affected evidence IDs and repair outcome, including a passing agreement check for a and c.",
+  "The first two runs used the fix before it was committed as `29345e3`. Each run is scored on the briefs that existed when it started. Full match evidence comes from runs whose start event records `fresh: true`. A full match requires a completed run with the expected exports, affected evidence IDs, and repair outcomes, including a passing agreement check for a and c.",
   "",
-  "| Live run (UTC) | Export decisions correct | Full match | Run classification | Details |",
-  "| --- | --- | --- | --- | --- |",
+  `**Full matches among fresh runs** ${fullMatches} of ${freshRuns}.`,
+  "",
+  "| Live run (UTC) | Started fresh | Export decisions correct | Full match | Run classification | Details |",
+  "| --- | --- | --- | --- | --- | --- |",
   ...stability,
   "",
   "One live run before the fail-safe fix exported brief c, because the model described the PLOS correction differently and the matcher defaulted to unaffected. The fix makes unmatched corrections hold for review.",

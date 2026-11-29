@@ -1,6 +1,6 @@
 import type { Decision } from "../agent/match.js";
 import type { Brief } from "../workspace/index.js";
-import { reviewKey, type Review, type Store } from "./store.js";
+import { findHold, reviewKey, type Review, type Store } from "./store.js";
 
 export function noticeLink(doi: string): string {
   return "https://doi.org/" + doi.split("/").map(encodeURIComponent).join("/");
@@ -23,7 +23,7 @@ export function makeReview(brief: Brief, { noticeDoi = null, originalDoi, kind, 
   };
 }
 
-export function applyReviews(store: Store, briefId: string, reviews: Review[]): string[] {
+export function applyReviews(store: Store, briefId: string, reviews: Review[], runId?: string): string[] {
   const keys = reviews.map(review => {
     const key = reviewKey(review);
     if (review.hold || !store.reviews[key]?.hold) store.reviews[key] = review;
@@ -32,7 +32,12 @@ export function applyReviews(store: Store, briefId: string, reviews: Review[]): 
   const held = reviews.filter(review => review.hold);
   if (held.length) {
     const reason = [...new Set(held.map(review => review.reason))].join("; ");
-    Object.defineProperty(store.holds, briefId, { value: { reason, reviewKeys: held.map(reviewKey) }, enumerable: true,
+    const reviewKeys = [...new Set(held.map(reviewKey))];
+    const previous = findHold(store, briefId);
+    const sameHold = previous?.reason === reason && previous.reviewKeys.length === reviewKeys.length &&
+      reviewKeys.every(key => previous.reviewKeys.includes(key));
+    const origin = (sameHold ? previous.runId : undefined) ?? runId;
+    Object.defineProperty(store.holds, briefId, { value: { reason, reviewKeys, ...(origin ? { runId: origin } : {}) }, enumerable: true,
       configurable: true, writable: true });
   }
   return keys;

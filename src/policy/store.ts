@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { verifiedChangeRecordSchema } from "../agent/changes.js";
 import { checkStop } from "../agent/stop.js";
+import { runIdSchema } from "../recordings/index.js";
 import { doiPattern, idPattern } from "../workspace/evidence.js";
 import { atomicWrite, missing } from "../workspace/files.js";
 
@@ -27,19 +28,25 @@ const checkSchema = z.object({ observedAt: z.iso.datetime(), notices: hash, chec
 const revisionSchema = z.object({
   id: hash, workspaceHash: hash, notices: z.record(z.string().regex(doiPattern), hash),
 });
+const briefCheckSchema = revisionSchema.omit({ id: true }).extend({
+  runId: runIdSchema, observedAt: z.iso.datetime(), outcome: z.enum(["held", "review", "unaffected", "unresolved"]), reason: z.string(),
+});
 const auditSchema = z.object({
-  event: z.enum(["approval", "approval_refused", "release"]), time: z.iso.datetime(),
-  briefId: z.string().nullable(), revision: hash.optional(), reason: z.string(),
+  event: z.enum(["approval", "approval_refused", "release", "release_refused"]), time: z.iso.datetime(),
+  briefId: z.string().nullable(), revision: hash.optional(), reason: z.string(), holdRunId: runIdSchema.optional(),
+  checkRunId: runIdSchema.optional(),
 });
 const storeSchema = z.object({
-  holds: z.record(z.string().regex(idPattern), z.object({ reason: z.string(), reviewKeys: z.array(z.string()).min(1) })),
+  holds: z.record(z.string().regex(idPattern), z.object({ reason: z.string(), reviewKeys: z.array(z.string()).min(1), runId: runIdSchema.optional() })),
   reviews: z.record(z.string(), reviewSchema),
   checks: z.record(z.string().regex(doiPattern), checkSchema).default({}),
+  briefChecks: z.record(z.string().regex(idPattern), briefCheckSchema).default({}),
   revisions: z.record(z.string().regex(idPattern), revisionSchema).default({}),
   audit: z.array(auditSchema).default([]),
 });
 export type BriefEdit = z.infer<typeof editSchema>;
 export type DoiCheck = z.infer<typeof checkSchema>;
+export type BriefCheck = z.infer<typeof briefCheckSchema>;
 export type Revision = z.infer<typeof revisionSchema>;
 export type Audit = z.infer<typeof auditSchema>;
 export type Review = z.infer<typeof reviewSchema>;
@@ -73,6 +80,17 @@ export function findHold(store: Store, briefId: string): Store["holds"][string] 
 
 export function heldReviews(store: Store, briefId: string): Review[] {
   return findHold(store, briefId)?.reviewKeys.map(key => store.reviews[key]) ?? [];
+}
+
+export function findBriefCheck(store: Store, briefId: string): BriefCheck | undefined {
+  return Object.hasOwn(store.briefChecks, briefId) ? store.briefChecks[briefId] : undefined;
+}
+
+export function recordBriefCheck(store: Store, briefId: string, check: BriefCheck): void {
+  const previous = findBriefCheck(store, briefId);
+  if (!previous || check.observedAt >= previous.observedAt) {
+    Object.defineProperty(store.briefChecks, briefId, { value: check, enumerable: true, configurable: true, writable: true });
+  }
 }
 
 export function recordCheck(store: Store, doi: string, check: DoiCheck): void {

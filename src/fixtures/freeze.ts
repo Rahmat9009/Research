@@ -39,6 +39,13 @@ async function freeze(): Promise<void> {
   const manifest = await loadManifest(archive, values.run, signal);
   const tracePath = join(projectRoot, "traces", manifest.traceFile);
   const trace = await readFile(tracePath, { encoding: "utf8", signal });
+  const events = trace.trim().split("\n").map(line => JSON.parse(line));
+  const start = events[0];
+  if (start?.event !== "run_start" || start.mode !== "live" || start.runId !== manifest.id || start.fresh !== true ||
+    !events.some(event => event.event === "run_end" && event.status === "completed") ||
+    !events.some(event => event.event === "export_result" && event.briefId === "f" && event.status === "exported")) {
+    throw new Error("Freeze requires a completed live run started with --fresh that exported brief f.");
+  }
   const files = await frozenRunFiles(archive, manifest, trace, signal);
   const kinds = {
     http: /^[a-f0-9]{64}\.json$/,

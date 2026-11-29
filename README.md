@@ -14,19 +14,25 @@ For `npm run agent` in live mode, set `MODEL_PROVIDER` to `openai`, `anthropic`,
 
 HTTP bodies are stored once by their body hashes. The first successful response for a model prompt is kept at its prompt hash so earlier runs stay reproducible. Live cost reflects the actual usage for that run.
 
-`npm run fixtures:freeze` copies the latest live manifest, its trace, and its referenced HTTP and model recordings to `tests/fixtures/recordings`. Use `npm run fixtures:freeze -- --run <id>` to freeze a specific run. The parity test compares the frozen live trace with replay using the same workspace inputs. The cleaned archive needs a new live run before it can be frozen.
+`npm run fixtures:freeze` copies the latest live manifest, its trace, and its referenced HTTP and model recordings to `tests/fixtures/recordings`. The run must have started with `--fresh`, completed, and exported brief f. Use `npm run fixtures:freeze -- --run <id>` to select a specific run. The parity test compares the frozen live trace with replay using the same workspace inputs.
 
 The agent saves holds, review records, and DOI checks in `state/store.json`. After each scan, open `exports/review/index.html` or select **Brief reviews** in the monitor. A held brief’s page shows the notice, proposed evidence and text changes, charts, and the approval command when a revision is available. Each scan writes a JSONL trace under `traces/`.
 
 Run `npm run approve -- <brief> --revision <id>` to apply a staged correction. Approval checks live sources for newer notices, applies the repair, and releases the hold when the brief passes its re-check. Use the command from the latest review page after any changes to the brief, staged files, or notices. For a retraction, remove or replace the claim and update its evidence mapping before running the agent again.
 
+Ordinary runs keep existing holds and label them when the latest check finds the brief unaffected. Run `npm run release -- <brief> --reason "<text>"` to release a hold after a successful unaffected check within `EXPORT_MAX_CHECK_AGE_HOURS`. The command records the reviewer’s reason and removes the hold. Run `npm run export -- <brief>` to publish afterward.
+
 Run `npm run export -- <brief>` to publish a clear brief. Each cited DOI needs a successful check within `EXPORT_MAX_CHECK_AGE_HOURS`, which defaults to 24 hours. Replay uses the recorded run time for freshness.
+
+`npm run agent -- --fresh` clears the previous run state, including holds, reviews, and approvals, before checking the workspace. The run-start event records `fresh: true`.
 
 `npm run reset` restores `workspace/` from the current Git commit, removes untracked workspace files, and clears `state/`, `staging/`, and `exports/`. It preserves traces and recordings.
 
 ## Monitor and stop
 
 Start `npm run monitor` and open [the local monitor](http://127.0.0.1:4321). In another terminal, start `npm run agent` or `npm run agent:replay -- --realtime`. The monitor follows the newest trace and shows active calls, decisions, writes, and budget use. Replay shows the original recorded spend and uses no model keys. Older recordings use the intervals between recorded response timestamps.
+
+`npm run demo` runs the reset, replays the frozen fixture at recorded speed, and prints the monitor and review URLs. The monitor stays open until you stop the command.
 
 Select **Stop**, run `npm run stop`, or press Ctrl+C in the agent terminal to set `state/STOP` and cancel the run. To allow new runs, clear the latch with `npm run stop -- --clear`.
 

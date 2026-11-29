@@ -3,7 +3,8 @@ import { join } from "node:path";
 import MarkdownIt from "markdown-it";
 import { checkStop } from "../agent/stop.js";
 import { configuredHours } from "../config.js";
-import { findHold, type Store } from "../policy/store.js";
+import { holdReason } from "../policy/holds.js";
+import type { BriefCheck, Store } from "../policy/store.js";
 import type { Log } from "../trace/index.js";
 import { uses } from "../workspace/evidence.js";
 import { atomicWrite } from "../workspace/files.js";
@@ -18,13 +19,12 @@ export function lastSuccessfulCheck(brief: Brief, store: Store): string | undefi
   if (checks.every((check): check is string => !!check)) return checks.sort()[0];
 }
 
-export function exportBlock(brief: Brief, store: Store, env: NodeJS.ProcessEnv): string | undefined {
-  const hold = findHold(store, brief.id);
-  if (hold) return hold.reason;
+export function exportBlock(brief: Brief, store: Store, env: NodeJS.ProcessEnv, check?: BriefCheck, now = Date.now()): string | undefined {
+  const held = holdReason(brief, store, check);
+  if (held) return held;
   if (brief.issues.length) return brief.issues.map(issue => issue.reason).join("; ");
   if (!brief.dois.length) return;
   const hours = configuredHours(env, "EXPORT_MAX_CHECK_AGE_HOURS", 24);
-  const now = Date.now();
   const unchecked = brief.dois.filter(doi => !store.checks[doi]?.checkedAt);
   const expired = brief.dois.filter(doi => {
     const checkedAt = store.checks[doi]?.checkedAt;
@@ -38,10 +38,10 @@ export function exportBlock(brief: Brief, store: Store, env: NodeJS.ProcessEnv):
 }
 
 export async function exportBrief(root: string, brief: Brief, store: Store, chartPath: string | undefined,
-  signal: AbortSignal, log: Log, env = process.env): Promise<ExportResult> {
+  signal: AbortSignal, log: Log, env = process.env, check?: BriefCheck, now?: number): Promise<ExportResult> {
   checkStop(signal);
   await log("export_attempt", { briefId: brief.id });
-  const reason = exportBlock(brief, store, env);
+  const reason = exportBlock(brief, store, env, check, now);
   const path = join(root, "exports", `${brief.id}.html`);
   let result: ExportResult;
   if (reason) result = { status: "refused", reason };

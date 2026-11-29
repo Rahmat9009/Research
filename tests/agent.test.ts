@@ -8,13 +8,16 @@ import { runInNewContext } from "node:vm";
 import { approveRevision } from "../src/agent/approve.js";
 import { changeRecordSchema, verifiedChangeRecordSchema, verifyChanges, type ChangeRecord } from "../src/agent/changes.js";
 import { matchNotice, selectNotice } from "../src/agent/match.js";
+import { releaseHold } from "../src/agent/release.js";
 import { runAgent } from "../src/agent/run.js";
 import { stageRepair } from "../src/agent/stage.js";
 import { clearStop, requestStop, stopped } from "../src/agent/stop.js";
+import { escapeMarkup } from "../src/export/chart.js";
 import { exportBrief } from "../src/export/index.js";
 import { frozenRunFiles } from "../src/fixtures/snapshot.js";
 import { startMonitor } from "../src/monitor/server.js";
 import { getText, withHttpTrace } from "../src/net/http.js";
+import { applyReviews, makeReview } from "../src/policy/reviews.js";
 import { loadStore, saveStore } from "../src/policy/store.js";
 import { diskArchive, loadManifest, readHttpBody, RunRecording, sha256, type RecordingArchive } from "../src/recordings/index.js";
 import { parseEvidence, serializeEvidence } from "../src/workspace/evidence.js";
@@ -278,6 +281,7 @@ test("the frozen run replays the decisions, interpretations, attempts and prompt
   assert.equal(fetch.mock.callCount(), 0);
   const warmingReason = "row matches the original value in the verified correction";
   const expected = comparableTrace(liveTrace).map(entry => {
+    if (liveTrace[0].fresh === true) return entry;
     if (entry.reason === "no verified correction matches this row") {
       return { ...entry, reason: "all verified correction changes are accounted for by other evidence rows" };
     }
@@ -295,7 +299,6 @@ test("the frozen run replays the decisions, interpretations, attempts and prompt
 
 test("the frozen run reproduces the expected holds, exports, notices and recorded repair outcomes", async t => {
   const archive = diskArchive(recordingsDir);
-  if (!(await archive.runs()).length) { t.skip("Capture and freeze a live run to enable the ground-truth check"); return; }
   const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("replay called the network"));
   const root = await fixture(t);
   const result = await runAgent({ root, mode: "replay", signal, env: replayEnv });
@@ -308,6 +311,10 @@ test("the frozen run reproduces the expected holds, exports, notices and recorde
   assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html", "f.html", "review"]);
   const manifest = await loadManifest(archive, result.manifestId, signal);
   const liveTrace = parseTrace(await archive.read(`traces/${manifest.traceFile}`, signal));
+  assert.equal(liveTrace[0].mode, "live");
+  assert.equal(liveTrace[0].fresh, true, "Re-freeze a completed live run started with --fresh");
+  assert.ok(liveTrace.some(entry => entry.event === "export_result" && entry.briefId === "f" && entry.status === "exported"));
+  assert.equal(result.summaries.find(summary => summary.briefId === "f")?.export.status, "exported");
   const warming = store.reviews[store.holds.a.reviewKeys[0]];
   assert.equal(warming.agreement, "agrees");
   assert.equal(warming.stagedPaths.length, 3);
@@ -319,6 +326,114 @@ test("the frozen run reproduces the expected holds, exports, notices and recorde
     assert.equal(review.agreement, recorded?.agreement ?? null);
     assert.equal(review.stagedPaths.length, stagedFiles.length);
   }
+});
+
+const earlierHoldRunId = "2026-11-29T11-37-20-122Z-earlier-hold";
+const earlierHoldReason = "correction changes values that could not be matched; this row can't be ruled out";
+
+async function seedLegacyCaptionHold(root: string) {
+  const store = await loadStore(root, signal);
+  const { briefs } = await loadWorkspace(root, signal);
+  const brief = briefs.find(item => item.id === "f")!;
+  const review = makeReview(brief, { kind: "correction", noticeDoi: "10.1038/s41598-024-52284-0",
+    evidenceIds: ["F-E1"], reason: earlierHoldReason, hold: true });
+  applyReviews(store, brief.id, [review]);
+  await saveStore(root, store, signal);
+  const path = join(root, "traces", `${earlierHoldRunId}.jsonl`);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify({ event: "write", type: "hold", briefId: "f", ...store.holds.f }) + "\n");
+  return path;
+}
+
+test("an earlier hold stays in force and its run is labelled in the summary, trace and review pages", async t => {
+  const root = await fixture(t);
+  await seedLegacyCaptionHold(root);
+  const result = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  const reason = `held: existing hold from run ${earlierHoldRunId} (${earlierHoldReason}). This run found the brief unaffected; a reviewer can release it.`;
+  assert.deepEqual(result.summaries.find(summary => summary.briefId === "f"), {
+    briefId: "f", decision: "held", reason, export: { status: "refused", reason },
+  });
+  const events = parseTrace(await readFile(result.tracePath, "utf8"));
+  assert.equal(events.find(entry => entry.evidenceId === "F-E1")?.outcome, "unaffected");
+  const finding = events.find(entry => entry.event === "decision" && entry.briefId === "f" && !entry.evidenceId);
+  assert.equal(finding?.reason, reason);
+  assert.equal(finding?.checkOutcome, "unaffected");
+  assert.equal(finding?.holdRunId, earlierHoldRunId);
+  assert.equal(events.find(entry => entry.event === "export_result" && entry.briefId === "f")?.reason, reason);
+  const store = await loadStore(root, signal);
+  assert.equal(store.holds.f.runId, earlierHoldRunId);
+  assert.equal(store.holds.f.reason, earlierHoldReason);
+  for (const file of ["f.html", "index.html"]) {
+    const html = await readFile(join(root, "exports", "review", file), "utf8");
+    assert.ok(html.includes(escapeMarkup(reason)));
+  }
+});
+
+test("reviewer release refuses a currently held brief or a retraction and records the refusal", async t => {
+  const root = await fixture(t);
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  await assert.rejects(releaseHold({ root, briefId: "a", reason: "Tried to release", env: replayEnv }), /latest check found the brief held/);
+  await assert.rejects(releaseHold({ root, briefId: "d", reason: "Tried to release", env: replayEnv }), /retraction hold requires removing or replacing the claim/);
+  const store = await loadStore(root, signal);
+  assert.ok(store.holds.a && store.holds.d);
+  assert.deepEqual(store.audit.map(({ event, briefId }) => [event, briefId]), [["release_refused", "a"], ["release_refused", "d"]]);
+  assert.equal(store.audit[0].checkRunId, basename(run.tracePath, ".jsonl"));
+  const traceFiles = await readdir(join(root, "traces"));
+  const events = (await Promise.all(traceFiles.map(async file => parseTrace(await readFile(join(root, "traces", file), "utf8"))))).flat();
+  assert.equal(events.filter(entry => entry.event === "release_refused").length, 2);
+});
+
+test("reviewer release requires a recent unaffected check of the same brief and records the reason", async t => {
+  const root = await fixture(t);
+  await seedLegacyCaptionHold(root);
+  const reason = "The caption correction does not affect this claim.";
+  const release = (env = replayEnv) => releaseHold({ root, briefId: "f", reason, env });
+  await assert.rejects(release(), /no successful check/);
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  await assert.rejects(release({ ...replayEnv, EXPORT_MAX_CHECK_AGE_HOURS: "0.00000001" }), /latest successful check is older/);
+  const brief = (await loadWorkspace(root, signal)).briefs.find(item => item.id === "f")!;
+  const briefPath = join(root, "workspace", "briefs", brief.path);
+  await writeFile(briefPath, `${brief.source}\nChanged since check.\n`);
+  await assert.rejects(release(), /changed since the latest check/);
+  await writeFile(briefPath, brief.source);
+  await release();
+  const store = await loadStore(root, signal);
+  assert.equal(store.holds.f, undefined);
+  assert.deepEqual(store.audit.map(entry => entry.event), ["release_refused", "release_refused", "release_refused", "release"]);
+  assert.deepEqual(store.audit.at(-1), { event: "release", briefId: "f", reason, time: store.audit.at(-1)!.time,
+    holdRunId: earlierHoldRunId, checkRunId: basename(run.tracePath, ".jsonl") });
+  const traceFiles = await readdir(join(root, "traces"));
+  const events = (await Promise.all(traceFiles.map(async file => parseTrace(await readFile(join(root, "traces", file), "utf8"))))).flat();
+  assert.deepEqual(events.find(entry => entry.event === "release" && entry.briefId === "f"), store.audit.at(-1));
+  await assert.rejects(readFile(join(root, "exports", "review", "f.html")), { code: "ENOENT" });
+});
+
+test("a fresh run clears old state before scanning and preserves workspace files, traces and recordings", async t => {
+  const root = await fixture(t);
+  const priorTrace = await seedLegacyCaptionHold(root);
+  const store = await loadStore(root, signal);
+  store.audit.push({ event: "approval", briefId: "f", reason: "old approval", time: new Date().toISOString() });
+  await saveStore(root, store, signal);
+  const sentinel = join(root, "state", "previous-run");
+  await writeFile(sentinel, "old state");
+  const trace = await readFile(priorTrace, "utf8");
+  const evidencePath = join(root, "workspace", "evidence.csv");
+  const evidence = await readFile(evidencePath, "utf8");
+  await mkdir(join(root, "recordings"));
+  const recording = join(root, "recordings", "keep.json");
+  await writeFile(recording, "{}");
+  const result = await runAgent({ root, mode: "replay", signal, env: replayEnv, fresh: true });
+  assert.equal(result.error, undefined);
+  assert.equal(parseTrace(await readFile(result.tracePath, "utf8"))[0].fresh, true);
+  assert.equal(result.summaries.find(summary => summary.briefId === "f")?.export.status, "exported");
+  const current = await loadStore(root, signal);
+  assert.equal(current.holds.f, undefined);
+  assert.equal(Object.values(current.reviews).some(review => review.briefId === "f"), false);
+  assert.deepEqual(current.audit, []);
+  await assert.rejects(readFile(sentinel), { code: "ENOENT" });
+  assert.equal(await readFile(evidencePath, "utf8"), evidence);
+  assert.equal(await readFile(priorTrace, "utf8"), trace);
+  assert.equal(await readFile(recording, "utf8"), "{}");
 });
 
 test("review pages show the staged repair and approval refuses changes to the files, brief, or notices", async t => {
@@ -534,7 +649,12 @@ test("freezing the timeout run keeps its Keenable prompt even with an older Euro
   assert.equal(replay.totalCost, 0);
   assert.equal(replay.recordedCost, live.totalCost);
   assert.equal(fetch.mock.callCount(), dispatched);
-  assert.deepEqual(await loadStore(root, signal), liveStore);
+  const replayStore = await loadStore(root, signal);
+  for (const [id, check] of Object.entries(replayStore.briefChecks)) {
+    assert.equal(check.runId, basename(replay.tracePath, ".jsonl"));
+    check.runId = liveStore.briefChecks[id].runId;
+  }
+  assert.deepEqual(replayStore, liveStore);
   const replayTrace = parseTrace(await readFile(replay.tracePath, "utf8"));
   assert.ok(replayTrace.some(entry => entry.event === "replay_manifest" && entry.runId === live.manifestId));
   assert.ok(replayTrace.some(entry => entry.event === "http_call" && entry.reason === "replayed failure: request timed out"));

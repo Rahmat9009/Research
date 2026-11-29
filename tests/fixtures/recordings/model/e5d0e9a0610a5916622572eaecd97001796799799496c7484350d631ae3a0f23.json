@@ -1,16 +1,16 @@
 {
   "provider": "google",
   "model": "gemini-3.5-flash-lite",
-  "recordedAt": "2026-11-29T04:27:18.484Z",
-  "responseId": "p6kLa4mXCdLe28oP_Z_M2Ag",
+  "recordedAt": "2026-11-29T11:31:33.866Z",
+  "responseId": "Fg0Ma6u-Mfv628oPu7ecyAc",
   "object": {
     "kind": "retraction",
     "resultsAffected": "yes",
     "changes": [
       {
-        "location": "estimates for climate damages by mid-century uncertainty range",
+        "location": "estimates for climate damages by mid-century, uncertainty range",
         "quantity": "uncertainty range",
-        "scenario": "climate damages by mid-century",
+        "scenario": "mid-century",
         "unit": "percentage",
         "oldValue": "11-29%",
         "newValue": "6-31%",
@@ -19,7 +19,7 @@
       {
         "location": "probability of damages diverging across emission scenarios by 2050",
         "quantity": "probability",
-        "scenario": "damages diverging across emission scenarios by 2050",
+        "scenario": "2050",
         "unit": "percentage",
         "oldValue": "99%",
         "newValue": "90%",
@@ -28,9 +28,9 @@
     ]
   },
   "usage": {
-    "inputTokens": 717,
-    "outputTokens": 330,
-    "totalTokens": 1047
+    "inputTokens": 1291,
+    "outputTokens": 321,
+    "totalTokens": 1612
   },
-  "costUsd": 0.0002037
+  "costUsd": 0.0002575
 }

@@ -6,13 +6,15 @@ import { generateChart } from "../export/chart.js";
 import { exportBrief } from "../export/index.js";
 import { writeReviewPages, type BriefSummary } from "../export/review.js";
 import { withHttpTrace, type HttpMode } from "../net/http.js";
+import { holdReason, recoverHoldOrigins } from "../policy/holds.js";
 import { applyReviews } from "../policy/reviews.js";
-import { findHold, heldReviews, loadStore, recordCheck, reviewKey, saveStore, withStoreLock, type Audit, type DoiCheck, type Store } from "../policy/store.js";
+import { findHold, heldReviews, loadStore, recordBriefCheck, recordCheck, reviewKey, saveStore, withStoreLock, type Audit, type BriefCheck, type DoiCheck, type Store } from "../policy/store.js";
 import { diskArchive, loadManifest, RunRecording, type RecordingArchive } from "../recordings/index.js";
 import { openTrace, type Log } from "../trace/index.js";
 import { loadBriefs, loadWorkspace } from "../workspace/index.js";
+import { clearState, stateDirectory } from "../workspace/state.js";
 import { BudgetExceeded, Interpreter } from "./interpret.js";
-import { registerRevision } from "./revision.js";
+import { registerRevision, workspaceHash } from "./revision.js";
 import { planBrief, scanCounts, scanDoi, type Plan, type ScanCounts } from "./scan.js";
 import { stageRepair } from "./stage.js";
 import { assertStopCleared, checkStop, requestStop, stopped, watchStop } from "./stop.js";
@@ -45,9 +47,23 @@ function reconcileRetractions(store: Store, plan: Plan, checks: Map<string, DoiC
   return { event: "release", time: new Date().toISOString(), briefId: brief.id, reason: "retracted claim removed or replaced" };
 }
 
-export async function runAgent({ root, mode, signal: parentSignal, env = process.env, runId, archive, realtime = false, trigger = "manual" }: {
+function briefFinding({ brief, reviews, reasons }: Plan, checks: Map<string, DoiCheck>, runId: string, observedAt: string): BriefCheck {
+  const notices = Object.fromEntries(brief.dois.flatMap(doi => {
+    const check = checks.get(doi);
+    return check?.checkedAt ? [[doi, check.notices]] : [];
+  }));
+  const held = reviews.filter(review => review.hold);
+  const outcome = held.length ? "held" : brief.dois.some(doi => !Object.hasOwn(notices, doi)) ? "unresolved"
+    : reviews.length ? "review" : "unaffected";
+  const findings = held.length ? held.map(review => review.reason) : [...reviews.map(review => review.reason), ...reasons];
+  const reason = [...new Set(findings)].join("; ") || (outcome === "unresolved"
+    ? "not all cited DOI checks succeeded" : "no known notice affects this brief");
+  return { runId, observedAt, outcome, reason, workspaceHash: workspaceHash(brief), notices };
+}
+
+export async function runAgent({ root, mode, signal: parentSignal, env = process.env, runId, archive, realtime = false, trigger = "manual", fresh = false }: {
   root: string; mode: HttpMode; signal: AbortSignal; env?: NodeJS.ProcessEnv; runId?: string; archive?: RecordingArchive;
-  realtime?: boolean; trigger?: "manual" | "schedule";
+  realtime?: boolean; trigger?: "manual" | "schedule"; fresh?: boolean;
 }): Promise<ScanCounts & { summaries: BriefSummary[]; tracePath: string; totalCost: number; recordedCost: number;
   discoveredNotices: string[]; manifestId?: string; modelUnavailable?: string; error?: string }> {
   assertStopCleared(root);
@@ -61,7 +77,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
     return append(event, fields);
   };
   const budget = env.MAX_RUN_USD?.trim() ? Number(env.MAX_RUN_USD) : 1;
-  await log("run_start", { mode, runId: id, trigger, maxRunUsd: Number.isFinite(budget) && budget >= 0 ? budget : null });
+  await log("run_start", { mode, runId: id, trigger, fresh, maxRunUsd: Number.isFinite(budget) && budget >= 0 ? budget : null });
   let stopLog: Promise<void> | undefined;
   const unwatch = watchStop(root, signal, time => {
     requestedAt = time;
@@ -77,21 +93,24 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
   let pagesWritten = false;
   try {
     checkStop(signal);
+    if (fresh) await stateDirectory(root);
     const directory = recordingsDirectory(env, root);
     const files = archive ?? diskArchive(directory);
     const manifest = mode === "replay" ? await loadManifest(files, runId, signal) : {
       version: 1 as const, id, startedAt, traceFile: `${id}.jsonl`, keenablePublic: !process.env.KEENABLE_API_KEY?.trim(), entries: [],
     };
-    recording = new RunRecording(files, manifest);
+    const run = new RunRecording(files, manifest);
+    recording = run;
     if (mode === "replay") {
       await log("replay_manifest", { runId: manifest.id, path: join(directory, "runs", `${manifest.id}.json`) });
       if (recording.manifest.startupError) throw new Error(recording.manifest.startupError);
     }
-    const active = new Interpreter(join(directory, "model"), mode, signal, log, env, undefined, recording);
-    interpreter = active;
-    if (mode === "live") recording.manifest.model = active.selection;
     await withHttpTrace(mode, event => log("http_call", event),
       (url, sha256) => log("write", { type: "http_recording", url, sha256 }), () => withStoreLock(root, signal, async () => {
+        if (fresh) await clearState(root, signal);
+        const active = new Interpreter(join(directory, "model"), mode, signal, log, env, undefined, run);
+        interpreter = active;
+        if (mode === "live") run.manifest.model = active.selection;
         await log("step_start", { step: "load_workspace" });
         const workspace = await loadWorkspace(root, signal);
         await log("step", { step: "load_workspace", briefs: workspace.briefs.length, briefIds: workspace.briefs.map(brief => brief.id),
@@ -105,13 +124,20 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
 
         await log("step_start", { step: "apply_policy" });
         const store = await loadStore(root, signal);
+        await recoverHoldOrigins(root, store, signal);
         for (const [doi, check] of checks) recordCheck(store, doi, check);
+        const findings = new Map<string, BriefCheck>();
+        for (const plan of plans.values()) {
+          const finding = briefFinding(plan, checks, id, manifest.startedAt);
+          findings.set(plan.brief.id, finding);
+          recordBriefCheck(store, plan.brief.id, finding);
+        }
         const releases = [...plans.values()].flatMap(plan => reconcileRetractions(store, plan, checks) ?? []);
         store.audit.push(...releases);
         for (const { brief, reviews } of plans.values()) {
           if (reviews.some(review => review.hold)) delete store.revisions[brief.id];
         }
-        const reviews = [...plans.values()].flatMap(plan => applyReviews(store, plan.brief.id, plan.reviews));
+        const reviews = [...plans.values()].flatMap(plan => applyReviews(store, plan.brief.id, plan.reviews, id));
         await saveStore(root, store, signal);
         for (const { event, ...release } of releases) await log(event, release);
         for (const key of new Set(reviews)) {
@@ -141,7 +167,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
           await saveStore(root, store, signal);
           for (const review of stagedReviews) await log("write", { type: "review_stage", briefId: brief.id, noticeDoi: review.noticeDoi, agreement: staged.agreement });
         }
-        for (const { brief, reasons, reviews: planned } of plans.values()) {
+        for (const { brief } of plans.values()) {
           checkStop(signal);
           await log("step_start", { step: "export", briefId: brief.id });
           let chartPath: string | undefined;
@@ -153,15 +179,19 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
             await log("step", { step: "chart", briefId: brief.id, status: "failed" });
           }
           const hold = findHold(store, brief.id);
-          const decision = hold ? "held" : planned.length ? "review" : "unaffected";
-          const reason = hold?.reason ?? ([...new Set([...planned.map(review => review.reason), ...reasons])].join("; ") || "no known notice affects this brief");
-          await log("decision", { briefId: brief.id, outcome: decision, reason });
-          const result = await exportBrief(root, brief, store, chartPath, signal, log, env);
+          const finding = findings.get(brief.id)!;
+          const decision = hold ? "held" : finding.outcome === "unaffected" ? "unaffected" : "review";
+          const reason = holdReason(brief, store, finding) ?? finding.reason;
+          const inherited = hold && finding.outcome !== "held";
+          await log("decision", { briefId: brief.id, outcome: decision, reason,
+            ...(inherited ? { holdRunId: hold.runId, checkOutcome: finding.outcome } : {}) });
+          const result = await exportBrief(root, brief, store, chartPath, signal, log, env, finding,
+            mode === "replay" ? Date.parse(manifest.startedAt) : undefined);
           summaries.push({ briefId: brief.id, decision, reason, export: result });
         }
         await writeReviewPages(root, workspace.briefs, store, summaries, signal, undefined, env);
         pagesWritten = true;
-      }), directory, recording, undefined, { log, realtime });
+      }), directory, run, undefined, { log, realtime });
   } catch (error) {
     failure = error instanceof BudgetExceeded ? "budget exceeded" : signal.aborted ? "cancelled"
       : error instanceof Error ? error.message : "unresolved: unexpected run failure";
@@ -206,8 +236,10 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
 
 export function reportRun(result: Awaited<ReturnType<typeof runAgent>>, mode: HttpMode): boolean {
   for (const summary of result.summaries) {
-    const output = summary.export.status === "exported" ? summary.export.status : `${summary.export.status} (${summary.export.reason})`;
-    console.log(`${summary.briefId} | ${summary.decision} | ${summary.reason} | ${output}`);
+    const inherited = summary.reason.startsWith("held: existing hold from run ");
+    const output = summary.export.status === "exported" || (inherited && summary.export.reason === summary.reason)
+      ? summary.export.status : `${summary.export.status} (${summary.export.reason})`;
+    console.log(`${summary.briefId} | ${inherited ? summary.reason : `${summary.decision} | ${summary.reason}`} | ${output}`);
   }
   if (result.error) console.error(result.error);
   if (result.modelUnavailable) console.error(result.modelUnavailable);
@@ -225,11 +257,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   process.on("SIGINT", onInterrupt);
   try {
     const controller = new AbortController();
-    const { values } = parseArgs({ options: { replay: { type: "boolean" }, run: { type: "string" }, realtime: { type: "boolean" } } });
+    const { values } = parseArgs({ options: { replay: { type: "boolean" }, run: { type: "string" }, realtime: { type: "boolean" }, fresh: { type: "boolean" } } });
     const mode = values.replay ? "replay" : "live";
     if (values.run && mode !== "replay") throw new Error("--run requires replay mode");
     if (values.realtime && mode !== "replay") throw new Error("--realtime requires replay mode");
-    const result = await runAgent({ root, mode, runId: values.run, signal: controller.signal, realtime: values.realtime });
+    const result = await runAgent({ root, mode, runId: values.run, signal: controller.signal, realtime: values.realtime, fresh: values.fresh });
     if (reportRun(result, mode)) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Agent run failed");

@@ -1,0 +1,385 @@
+{"time":"2026-11-29T04:07:26.509Z","event":"run_start","mode":"live","runId":"2026-11-29T04-07-26-507Z-a10535e0-21ea-4866-b9d1-ecbcb9f52fe9","trigger":"manual","maxRunUsd":0.5}
+{"time":"2026-11-29T04:07:26.525Z","event":"step_start","step":"load_workspace"}
+{"time":"2026-11-29T04:07:26.629Z","event":"step","step":"load_workspace","briefs":6,"dois":45,"issues":[]}
+{"time":"2026-11-29T04:07:26.632Z","event":"step_start","step":"discover","doi":"10.1038/s43247-024-01808-7"}
+{"time":"2026-11-29T04:07:26.685Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"8ab6fea3-2907-43ca-abea-b25e3a7106d1"}
+{"time":"2026-11-29T04:07:27.451Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs43247-024-01808-7&rows=100","status":200,"sha256":"e986fc33503f9f37b7e901990110975d41e3e689464ce21fab6a944657507ffa","mode":"live","fetchedAt":"2026-11-29T04:07:27.408Z"}
+{"time":"2026-11-29T04:07:27.454Z","event":"write","type":"http_recording","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs43247-024-01808-7&rows=100","sha256":"e986fc33503f9f37b7e901990110975d41e3e689464ce21fab6a944657507ffa"}
+{"time":"2026-11-29T04:07:27.457Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"8ab6fea3-2907-43ca-abea-b25e3a7106d1","durationMs":771}
+{"time":"2026-11-29T04:07:27.459Z","event":"step","step":"discover","doi":"10.1038/s43247-024-01808-7","status":"found","notices":[{"doi":"10.1038/s43247-024-01899-2","title":"Author Correction: Durability of carbon dioxide removal is critical for Paris climate goals","type":"correction","sources":["publisher"],"date":"2024-11-18"}]}
+{"time":"2026-11-29T04:07:27.462Z","event":"step_start","step":"fetch_notice","doi":"10.1038/s43247-024-01808-7","noticeDoi":"10.1038/s43247-024-01899-2"}
+{"time":"2026-11-29T04:07:27.469Z","event":"http_start","host":"www.ebi.ac.uk","method":"GET","mode":"live","callId":"600dbb71-020a-4875-a63b-abaace9910f0"}
+{"time":"2026-11-29T04:07:35.035Z","event":"http_call","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1038%2Fs43247-024-01899-2%22&format=json&resultType=core","status":200,"sha256":"5e0880d08fc3f6f4816c8095dc7bef85d92a8d44227ad3e0169fc539089641fe","mode":"live","fetchedAt":"2026-11-29T04:07:35.018Z"}
+{"time":"2026-11-29T04:07:35.036Z","event":"write","type":"http_recording","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1038%2Fs43247-024-01899-2%22&format=json&resultType=core","sha256":"5e0880d08fc3f6f4816c8095dc7bef85d92a8d44227ad3e0169fc539089641fe"}
+{"time":"2026-11-29T04:07:35.037Z","event":"http_finish","host":"www.ebi.ac.uk","method":"GET","mode":"live","status":200,"callId":"600dbb71-020a-4875-a63b-abaace9910f0","durationMs":7567}
+{"time":"2026-11-29T04:07:35.040Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"21bd64e4-55a5-4a7d-9fe9-d45c73cbdc0d"}
+{"time":"2026-11-29T04:07:35.633Z","event":"http_call","url":"https://api.crossref.org/works/10.1038%2Fs43247-024-01899-2","status":200,"sha256":"3d78ab06ec37e794d41e50c1b3eaca4e9c038192900a9bdcb34adaf04b8d2e73","mode":"live","fetchedAt":"2026-11-29T04:07:35.626Z"}
+{"time":"2026-11-29T04:07:35.634Z","event":"write","type":"http_recording","url":"https://api.crossref.org/works/10.1038%2Fs43247-024-01899-2","sha256":"3d78ab06ec37e794d41e50c1b3eaca4e9c038192900a9bdcb34adaf04b8d2e73"}
+{"time":"2026-11-29T04:07:35.635Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"21bd64e4-55a5-4a7d-9fe9-d45c73cbdc0d","durationMs":593}
+{"time":"2026-11-29T04:07:35.637Z","event":"http_start","host":"api.keenable.ai","method":"GET","mode":"live","callId":"98967681-3151-476d-ab89-4053bc0821f4"}
+{"time":"2026-11-29T04:07:36.784Z","event":"http_call","url":"https://api.keenable.ai/v1/fetch?url=https%3A%2F%2Fwww.nature.com%2Farticles%2Fs43247-024-01899-2","status":200,"sha256":"235d5220d1efc65721d3f49ec5c4fdf55f3ae23f7b5db15fac5f593d10d14844","mode":"live","fetchedAt":"2026-11-29T04:07:36.773Z"}
+{"time":"2026-11-29T04:07:36.785Z","event":"write","type":"http_recording","url":"https://api.keenable.ai/v1/fetch?url=https%3A%2F%2Fwww.nature.com%2Farticles%2Fs43247-024-01899-2","sha256":"235d5220d1efc65721d3f49ec5c4fdf55f3ae23f7b5db15fac5f593d10d14844"}
+{"time":"2026-11-29T04:07:36.786Z","event":"http_finish","host":"api.keenable.ai","method":"GET","mode":"live","status":200,"callId":"98967681-3151-476d-ab89-4053bc0821f4","durationMs":1148}
+{"time":"2026-11-29T04:07:36.792Z","event":"step","step":"fetch_notice","doi":"10.1038/s43247-024-01808-7","noticeDoi":"10.1038/s43247-024-01899-2","status":"text found","attempts":[{"source":"europepmc","outcome":"no readable full text"},{"source":"keenable","outcome":"text found"}]}
+{"time":"2026-11-29T04:07:36.794Z","event":"step_start","step":"interpret","doi":"10.1038/s43247-024-01808-7","noticeDoi":"10.1038/s43247-024-01899-2"}
+{"time":"2026-11-29T04:07:36.797Z","event":"model_start","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","callId":"49cb1efb-4ad6-476f-8394-cdabaff1717b"}
+{"time":"2026-11-29T04:07:36.836Z","event":"http_start","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","callId":"32e2eefa-cd3d-49a8-bff1-c19fdde9f395"}
+{"time":"2026-11-29T04:07:47.033Z","event":"http_call","url":"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent","status":503,"sha256":null,"mode":"live","reason":"HTTP 503","fetchedAt":"2026-11-29T04:07:47.033Z"}
+{"time":"2026-11-29T04:07:47.034Z","event":"http_finish","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","status":503,"callId":"32e2eefa-cd3d-49a8-bff1-c19fdde9f395","durationMs":10197}
+{"time":"2026-11-29T04:07:47.109Z","event":"model_finish","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","status":"failed","httpStatus":503,"reason":"unresolved: model request failed (HTTP 503)","cost":0,"callId":"49cb1efb-4ad6-476f-8394-cdabaff1717b","durationMs":10312}
+{"time":"2026-11-29T04:07:47.111Z","event":"model_call","promptHash":"f4b8fcc08ff46e37af0426562efc546c2cb222748227aafb1ba7b19d43677e4b","mode":"live","status":"failed","httpStatus":503,"inputTokens":null,"outputTokens":null,"cost":0,"reason":"unresolved: model request failed (HTTP 503)"}
+{"time":"2026-11-29T04:07:47.112Z","event":"step","step":"interpret","noticeDoi":"10.1038/s43247-024-01899-2","status":"unresolved","reason":"unresolved: model request failed (HTTP 503)"}
+{"time":"2026-11-29T04:07:47.113Z","event":"decision","doi":"10.1038/s43247-024-01808-7","noticeDoi":"10.1038/s43247-024-01899-2","briefId":"a","evidenceId":"A-E1","outcome":"review","hold":true,"reason":"correction changes values that could not be matched; this row can't be ruled out"}
+{"time":"2026-11-29T04:07:47.114Z","event":"decision","doi":"10.1038/s43247-024-01808-7","noticeDoi":"10.1038/s43247-024-01899-2","briefId":"b","evidenceId":"B-E1","outcome":"unaffected","hold":false,"reason":"correction: method row uses no corrected result"}
+{"time":"2026-11-29T04:07:47.115Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0340539"}
+{"time":"2026-11-29T04:07:47.117Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"71a2d1af-078c-4ffa-81db-c8b202c0d117"}
+{"time":"2026-11-29T04:07:47.755Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0340539&rows=100","status":200,"sha256":"6ababf803ec7ad335488e6a964ed828590c21d7997cdb89042ae6c7253b83723","mode":"live","fetchedAt":"2026-11-29T04:07:47.746Z"}
+{"time":"2026-11-29T04:07:47.755Z","event":"write","type":"http_recording","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0340539&rows=100","sha256":"6ababf803ec7ad335488e6a964ed828590c21d7997cdb89042ae6c7253b83723"}
+{"time":"2026-11-29T04:07:47.757Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"71a2d1af-078c-4ffa-81db-c8b202c0d117","durationMs":639}
+{"time":"2026-11-29T04:07:47.758Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0340539","status":"found","notices":[{"doi":"10.1371/journal.pone.0362566","title":"Correction: Incentives are effective but insufficient to halt smallholder deforestation in the Colombian Amazon","type":"correction","sources":["publisher"],"date":"2026-11-10"}]}
+{"time":"2026-11-29T04:07:47.759Z","event":"step_start","step":"fetch_notice","doi":"10.1371/journal.pone.0340539","noticeDoi":"10.1371/journal.pone.0362566"}
+{"time":"2026-11-29T04:07:47.760Z","event":"http_start","host":"www.ebi.ac.uk","method":"GET","mode":"live","callId":"ee43f556-75bb-4ee7-8047-8d6e74ed1920"}
+{"time":"2026-11-29T04:07:55.488Z","event":"http_call","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1371%2Fjournal.pone.0362566%22&format=json&resultType=core","status":200,"sha256":"e1f2c5de1d260efa685b8dbc45d6e1b1a693f1a04828979d4da8dde72baf5b6a","mode":"live","fetchedAt":"2026-11-29T04:07:55.482Z"}
+{"time":"2026-11-29T04:07:55.489Z","event":"write","type":"http_recording","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1371%2Fjournal.pone.0362566%22&format=json&resultType=core","sha256":"e1f2c5de1d260efa685b8dbc45d6e1b1a693f1a04828979d4da8dde72baf5b6a"}
+{"time":"2026-11-29T04:07:55.490Z","event":"http_finish","host":"www.ebi.ac.uk","method":"GET","mode":"live","status":200,"callId":"ee43f556-75bb-4ee7-8047-8d6e74ed1920","durationMs":7728}
+{"time":"2026-11-29T04:07:55.493Z","event":"http_start","host":"www.ebi.ac.uk","method":"GET","mode":"live","callId":"98590d58-477c-4946-87fe-4f11771a41f6"}
+{"time":"2026-11-29T04:07:56.256Z","event":"http_call","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13750541/fullTextXML","status":200,"sha256":"6e1309def68e4cf995a99dad1097ca61479f5ec45786adf8445f8904f629ce38","mode":"live","fetchedAt":"2026-11-29T04:07:56.226Z"}
+{"time":"2026-11-29T04:07:56.257Z","event":"write","type":"http_recording","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13750541/fullTextXML","sha256":"6e1309def68e4cf995a99dad1097ca61479f5ec45786adf8445f8904f629ce38"}
+{"time":"2026-11-29T04:07:56.258Z","event":"http_finish","host":"www.ebi.ac.uk","method":"GET","mode":"live","status":200,"callId":"98590d58-477c-4946-87fe-4f11771a41f6","durationMs":764}
+{"time":"2026-11-29T04:07:56.269Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"10c66bd1-0eac-4be5-9cd7-6189709617b9"}
+{"time":"2026-11-29T04:07:56.888Z","event":"http_call","url":"https://api.crossref.org/works/10.1371%2Fjournal.pone.0340539","status":200,"sha256":"fe582446e5668ba640d9648120729a40e1da61ac4819295c2000dbf4e486f2f0","mode":"live","fetchedAt":"2026-11-29T04:07:56.874Z"}
+{"time":"2026-11-29T04:07:56.889Z","event":"write","type":"http_recording","url":"https://api.crossref.org/works/10.1371%2Fjournal.pone.0340539","sha256":"fe582446e5668ba640d9648120729a40e1da61ac4819295c2000dbf4e486f2f0"}
+{"time":"2026-11-29T04:07:56.891Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"10c66bd1-0eac-4be5-9cd7-6189709617b9","durationMs":621}
+{"time":"2026-11-29T04:07:56.895Z","event":"step","step":"fetch_notice","doi":"10.1371/journal.pone.0340539","noticeDoi":"10.1371/journal.pone.0362566","status":"text found","attempts":[{"source":"europepmc","outcome":"text found"}]}
+{"time":"2026-11-29T04:07:56.895Z","event":"step_start","step":"interpret","doi":"10.1371/journal.pone.0340539","noticeDoi":"10.1371/journal.pone.0362566"}
+{"time":"2026-11-29T04:07:56.896Z","event":"model_start","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","callId":"cb0e8018-e86e-44d1-b4e7-a0aed5d556e6"}
+{"time":"2026-11-29T04:07:56.904Z","event":"http_start","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","callId":"c4b4ef64-0c95-40d1-b2f4-c2e8a058395c"}
+{"time":"2026-11-29T04:08:05.229Z","event":"http_call","url":"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent","status":200,"sha256":"0978fc178e6b503d8c946a464d0bb7c918ccaf12e5de059a83775dbc5b77d93a","mode":"live","fetchedAt":"2026-11-29T04:08:05.218Z"}
+{"time":"2026-11-29T04:08:05.229Z","event":"write","type":"http_recording","url":"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent","sha256":"0978fc178e6b503d8c946a464d0bb7c918ccaf12e5de059a83775dbc5b77d93a"}
+{"time":"2026-11-29T04:08:05.230Z","event":"http_finish","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","status":200,"callId":"c4b4ef64-0c95-40d1-b2f4-c2e8a058395c","durationMs":8325}
+{"time":"2026-11-29T04:08:05.261Z","event":"model_finish","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","status":"succeeded","inputTokens":557,"outputTokens":137,"totalTokens":694,"cost":0.0001105,"callId":"cb0e8018-e86e-44d1-b4e7-a0aed5d556e6","durationMs":8363}
+{"time":"2026-11-29T04:08:05.270Z","event":"model_call","promptHash":"90a342c624b4ea7f37508b52cea97b969c10bdc15a5a5aa6d173a5c78dc89a47","mode":"live","status":"succeeded","inputTokens":557,"outputTokens":137,"totalTokens":694,"cost":0.0001105}
+{"time":"2026-11-29T04:08:05.271Z","event":"write","type":"model_recording","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\recordings\\model\\90a342c624b4ea7f37508b52cea97b969c10bdc15a5a5aa6d173a5c78dc89a47.json"}
+{"time":"2026-11-29T04:08:05.306Z","event":"notice_interpretation","mode":"live","doi":"10.1371/journal.pone.0340539","noticeDoi":"10.1371/journal.pone.0362566","promptHash":"90a342c624b4ea7f37508b52cea97b969c10bdc15a5a5aa6d173a5c78dc89a47","record":{"kind":"correction","resultsAffected":"unclear","changes":[{"location":"Table 5, row 5 for IFA","quantity":"Number of cohorts","scenario":"Honest DiD results for the IFA program","unit":"cohorts","oldValue":null,"newValue":1,"quote":"Number of cohorts should indicate 1 for IFA and 3 for CTS.","verified":true,"reason":"quote and values appear in notice text"},{"location":"Table 5, row 5 for CTS","quantity":"Number of cohorts","scenario":"Honest DiD results for the CTS program","unit":"cohorts","oldValue":null,"newValue":3,"quote":"Number of cohorts should indicate 1 for IFA and 3 for CTS.","verified":true,"reason":"quote and values appear in notice text"}]}}
+{"time":"2026-11-29T04:08:05.307Z","event":"step","step":"interpret","noticeDoi":"10.1371/journal.pone.0362566","status":"interpreted"}
+{"time":"2026-11-29T04:08:05.308Z","event":"decision","noticeDoi":"10.1371/journal.pone.0362566","change":1,"outcome":"verified","reason":"quote and values appear in notice text","briefIds":["c"]}
+{"time":"2026-11-29T04:08:05.309Z","event":"decision","noticeDoi":"10.1371/journal.pone.0362566","change":2,"outcome":"verified","reason":"quote and values appear in notice text","briefIds":["c"]}
+{"time":"2026-11-29T04:08:05.317Z","event":"decision","doi":"10.1371/journal.pone.0340539","noticeDoi":"10.1371/journal.pone.0362566","briefId":"c","evidenceId":"C-E1","outcome":"unaffected","hold":false,"reason":"all verified correction changes are accounted for by other evidence rows"}
+{"time":"2026-11-29T04:08:05.318Z","event":"decision","doi":"10.1371/journal.pone.0340539","noticeDoi":"10.1371/journal.pone.0362566","briefId":"c","evidenceId":"C-E2","outcome":"affected","hold":true,"reason":"verified correction matches location and quantity"}
+{"time":"2026-11-29T04:08:05.319Z","event":"decision","doi":"10.1371/journal.pone.0340539","noticeDoi":"10.1371/journal.pone.0362566","briefId":"c","evidenceId":"C-E3","outcome":"affected","hold":true,"reason":"verified correction matches location and quantity"}
+{"time":"2026-11-29T04:08:05.319Z","event":"step_start","step":"discover","doi":"10.1038/s41586-024-07219-0"}
+{"time":"2026-11-29T04:08:05.321Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"8d230d3f-c523-4e9f-b9fd-4cd2ed93be2f"}
+{"time":"2026-11-29T04:08:05.976Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41586-024-07219-0&rows=100","status":200,"sha256":"50fec780137cd26f361fb15a8a4c679fe7c0573f33d16d0b90b3f36d36a0ffe0","mode":"live","fetchedAt":"2026-11-29T04:08:05.969Z"}
+{"time":"2026-11-29T04:08:05.977Z","event":"write","type":"http_recording","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41586-024-07219-0&rows=100","sha256":"50fec780137cd26f361fb15a8a4c679fe7c0573f33d16d0b90b3f36d36a0ffe0"}
+{"time":"2026-11-29T04:08:05.978Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"8d230d3f-c523-4e9f-b9fd-4cd2ed93be2f","durationMs":657}
+{"time":"2026-11-29T04:08:05.980Z","event":"step","step":"discover","doi":"10.1038/s41586-024-07219-0","status":"found","notices":[{"doi":"10.1038/s41586-024-07732-2","title":"Author Correction: The economic commitment of climate change","type":"correction","sources":["publisher","retraction-watch"],"date":"2024-06-24"},{"doi":"10.1038/s41586-025-09726-0","title":"Retraction Note: The economic commitment of climate change","type":"retraction","sources":["publisher","retraction-watch"],"date":"2025-12-03"}]}
+{"time":"2026-11-29T04:08:05.981Z","event":"decision","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-024-07732-2","outcome":"superseded","winner":"10.1038/s41586-025-09726-0","briefIds":["d","e"],"reason":"retraction takes precedence"}
+{"time":"2026-11-29T04:08:05.981Z","event":"step_start","step":"fetch_notice","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0"}
+{"time":"2026-11-29T04:08:05.983Z","event":"http_start","host":"www.ebi.ac.uk","method":"GET","mode":"live","callId":"8443eddd-2c3d-448f-be06-a1c6fc196cdc"}
+{"time":"2026-11-29T04:08:14.316Z","event":"http_call","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1038%2Fs41586-025-09726-0%22&format=json&resultType=core","status":200,"sha256":"9886825b8006d3c213415530a08de373310da04adc0d930366b556e81a350686","mode":"live","fetchedAt":"2026-11-29T04:08:14.310Z"}
+{"time":"2026-11-29T04:08:14.316Z","event":"write","type":"http_recording","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1038%2Fs41586-025-09726-0%22&format=json&resultType=core","sha256":"9886825b8006d3c213415530a08de373310da04adc0d930366b556e81a350686"}
+{"time":"2026-11-29T04:08:14.317Z","event":"http_finish","host":"www.ebi.ac.uk","method":"GET","mode":"live","status":200,"callId":"8443eddd-2c3d-448f-be06-a1c6fc196cdc","durationMs":8334}
+{"time":"2026-11-29T04:08:14.318Z","event":"http_start","host":"www.ebi.ac.uk","method":"GET","mode":"live","callId":"b5bda04a-bd4e-4efe-a7aa-306ff90c1df6"}
+{"time":"2026-11-29T04:08:32.924Z","event":"http_call","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12711553/fullTextXML","status":200,"sha256":"0d346a1bc248ccce5abd6f644d3d90e70ac70a556a4177d49fefa7d070ae741f","mode":"live","fetchedAt":"2026-11-29T04:08:32.904Z"}
+{"time":"2026-11-29T04:08:32.925Z","event":"write","type":"http_recording","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12711553/fullTextXML","sha256":"0d346a1bc248ccce5abd6f644d3d90e70ac70a556a4177d49fefa7d070ae741f"}
+{"time":"2026-11-29T04:08:32.926Z","event":"http_finish","host":"www.ebi.ac.uk","method":"GET","mode":"live","status":200,"callId":"b5bda04a-bd4e-4efe-a7aa-306ff90c1df6","durationMs":18607}
+{"time":"2026-11-29T04:08:32.931Z","event":"step","step":"fetch_notice","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0","status":"text found","attempts":[{"source":"europepmc","outcome":"text found"}]}
+{"time":"2026-11-29T04:08:32.932Z","event":"step_start","step":"interpret","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0"}
+{"time":"2026-11-29T04:08:32.934Z","event":"model_start","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","callId":"d929fca4-dc6e-49d4-ba07-4dafc7f9f427"}
+{"time":"2026-11-29T04:08:32.940Z","event":"http_start","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","callId":"6edb482d-3eaf-4ea8-812b-d607defdff25"}
+{"time":"2026-11-29T04:08:41.780Z","event":"http_call","url":"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent","status":200,"sha256":"ca6241a27763f4546fb6a0cb56600d1108dee26c39e06db633d46e786d91d7a3","mode":"live","fetchedAt":"2026-11-29T04:08:41.770Z"}
+{"time":"2026-11-29T04:08:41.781Z","event":"write","type":"http_recording","url":"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent","sha256":"ca6241a27763f4546fb6a0cb56600d1108dee26c39e06db633d46e786d91d7a3"}
+{"time":"2026-11-29T04:08:41.782Z","event":"http_finish","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","status":200,"callId":"6edb482d-3eaf-4ea8-812b-d607defdff25","durationMs":8842}
+{"time":"2026-11-29T04:08:41.787Z","event":"model_finish","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","status":"succeeded","inputTokens":717,"outputTokens":321,"totalTokens":1038,"cost":0.0002001,"callId":"d929fca4-dc6e-49d4-ba07-4dafc7f9f427","durationMs":8853}
+{"time":"2026-11-29T04:08:41.803Z","event":"model_call","promptHash":"a04fb1f33b3f540e56118bc66f5367a64da7bf069ab2792a9558df282227cd8b","mode":"live","status":"succeeded","inputTokens":717,"outputTokens":321,"totalTokens":1038,"cost":0.0002001}
+{"time":"2026-11-29T04:08:41.805Z","event":"write","type":"model_recording","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\recordings\\model\\a04fb1f33b3f540e56118bc66f5367a64da7bf069ab2792a9558df282227cd8b.json"}
+{"time":"2026-11-29T04:08:41.837Z","event":"notice_interpretation","mode":"live","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0","promptHash":"a04fb1f33b3f540e56118bc66f5367a64da7bf069ab2792a9558df282227cd8b","record":{"kind":"retraction","resultsAffected":"yes","changes":[{"location":"uncertainty range for climate damages by mid-century","quantity":"uncertainty range","scenario":"mid-century","unit":"percentage","oldValue":"11-29%","newValue":"6-31%","quote":"These changes led to discrepancies in the estimates for climate damages by mid-century, with an increased uncertainty range (from 11–29% to 6–31%) and a lower probability of damages diverging across emission scenarios by 2050 (from 99% to 90%).","verified":false,"reason":"new value missing from quote"},{"location":"probability of damages diverging across emission scenarios by 2050","quantity":"probability","scenario":"by 2050","unit":"percentage","oldValue":"99%","newValue":"90%","quote":"These changes led to discrepancies in the estimates for climate damages by mid-century, with an increased uncertainty range (from 11–29% to 6–31%) and a lower probability of damages diverging across emission scenarios by 2050 (from 99% to 90%).","verified":true,"reason":"quote and values appear in notice text"}]}}
+{"time":"2026-11-29T04:08:41.839Z","event":"step","step":"interpret","noticeDoi":"10.1038/s41586-025-09726-0","status":"interpreted"}
+{"time":"2026-11-29T04:08:41.840Z","event":"decision","noticeDoi":"10.1038/s41586-025-09726-0","change":1,"outcome":"unverified","reason":"new value missing from quote","briefIds":["d","e"]}
+{"time":"2026-11-29T04:08:41.842Z","event":"decision","noticeDoi":"10.1038/s41586-025-09726-0","change":2,"outcome":"verified","reason":"quote and values appear in notice text","briefIds":["d","e"]}
+{"time":"2026-11-29T04:08:41.843Z","event":"decision","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0","briefId":"d","evidenceId":"D-E1","outcome":"affected","hold":true,"reason":"retraction: row relies on a retracted result"}
+{"time":"2026-11-29T04:08:41.844Z","event":"decision","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0","briefId":"d","evidenceId":"D-E2","outcome":"affected","hold":true,"reason":"retraction: row relies on a retracted result"}
+{"time":"2026-11-29T04:08:41.845Z","event":"decision","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0","briefId":"d","evidenceId":"D-E3","outcome":"affected","hold":true,"reason":"retraction: row relies on a retracted result"}
+{"time":"2026-11-29T04:08:41.846Z","event":"decision","doi":"10.1038/s41586-024-07219-0","noticeDoi":"10.1038/s41586-025-09726-0","briefId":"e","evidenceId":"E-E1","outcome":"unaffected","hold":false,"reason":"retraction: context row uses no retracted result"}
+{"time":"2026-11-29T04:08:41.856Z","event":"step_start","step":"discover","doi":"10.1038/s41586-025-09802-5"}
+{"time":"2026-11-29T04:08:41.858Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"b6d9c311-62b4-4fec-af8c-8e9cf9de65bd"}
+{"time":"2026-11-29T04:08:42.555Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41586-025-09802-5&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:42.548Z"}
+{"time":"2026-11-29T04:08:42.556Z","event":"write","type":"http_recording","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41586-025-09802-5&rows=100","sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44"}
+{"time":"2026-11-29T04:08:42.557Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"b6d9c311-62b4-4fec-af8c-8e9cf9de65bd","durationMs":698}
+{"time":"2026-11-29T04:08:42.558Z","event":"step","step":"discover","doi":"10.1038/s41586-025-09802-5","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:42.558Z","event":"step_start","step":"discover","doi":"10.1073/pnas.0812540106"}
+{"time":"2026-11-29T04:08:42.877Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"e367c304-3088-40f9-95d9-21efb3d03db8"}
+{"time":"2026-11-29T04:08:43.074Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1073%2Fpnas.0812540106&rows=100","status":429,"sha256":null,"mode":"live","reason":"HTTP 429","fetchedAt":"2026-11-29T04:08:43.074Z"}
+{"time":"2026-11-29T04:08:43.075Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":429,"callId":"e367c304-3088-40f9-95d9-21efb3d03db8","durationMs":197}
+{"time":"2026-11-29T04:08:44.076Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"6255ff65-099c-4e21-8dde-d1c779c4916a"}
+{"time":"2026-11-29T04:08:44.318Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1073%2Fpnas.0812540106&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:44.314Z"}
+{"time":"2026-11-29T04:08:44.319Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"6255ff65-099c-4e21-8dde-d1c779c4916a","durationMs":242}
+{"time":"2026-11-29T04:08:44.320Z","event":"step","step":"discover","doi":"10.1073/pnas.0812540106","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:44.321Z","event":"step_start","step":"discover","doi":"10.1038/s41561-020-0592-3"}
+{"time":"2026-11-29T04:08:45.087Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"1246bb5d-feae-4dcb-81af-19f5f9c6bf40"}
+{"time":"2026-11-29T04:08:45.350Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41561-020-0592-3&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:45.348Z"}
+{"time":"2026-11-29T04:08:45.351Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"1246bb5d-feae-4dcb-81af-19f5f9c6bf40","durationMs":263}
+{"time":"2026-11-29T04:08:45.352Z","event":"step","step":"discover","doi":"10.1038/s41561-020-0592-3","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:45.352Z","event":"step_start","step":"discover","doi":"10.1017/s1355770x08004348"}
+{"time":"2026-11-29T04:08:46.101Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"46e7dbb7-a7c5-4f29-8e1c-63d54f75171f"}
+{"time":"2026-11-29T04:08:47.119Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1017%2Fs1355770x08004348&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:47.116Z"}
+{"time":"2026-11-29T04:08:47.120Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"46e7dbb7-a7c5-4f29-8e1c-63d54f75171f","durationMs":1018}
+{"time":"2026-11-29T04:08:47.121Z","event":"step","step":"discover","doi":"10.1017/s1355770x08004348","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:47.122Z","event":"step_start","step":"discover","doi":"10.1038/s41893-018-0033-0"}
+{"time":"2026-11-29T04:08:47.124Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"ed0078e7-b03a-480b-a157-5d2e0a742eec"}
+{"time":"2026-11-29T04:08:47.550Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41893-018-0033-0&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:47.549Z"}
+{"time":"2026-11-29T04:08:47.551Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"ed0078e7-b03a-480b-a157-5d2e0a742eec","durationMs":426}
+{"time":"2026-11-29T04:08:47.552Z","event":"step","step":"discover","doi":"10.1038/s41893-018-0033-0","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:47.552Z","event":"step_start","step":"discover","doi":"10.1038/s41893-018-0036-x"}
+{"time":"2026-11-29T04:08:48.134Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"d8c59516-784b-48b5-83a0-7b52eb2c83ed"}
+{"time":"2026-11-29T04:08:48.441Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41893-018-0036-x&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:48.439Z"}
+{"time":"2026-11-29T04:08:48.442Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"d8c59516-784b-48b5-83a0-7b52eb2c83ed","durationMs":307}
+{"time":"2026-11-29T04:08:48.443Z","event":"step","step":"discover","doi":"10.1038/s41893-018-0036-x","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:48.443Z","event":"step_start","step":"discover","doi":"10.1111/conl.12034"}
+{"time":"2026-11-29T04:08:49.140Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"7588fd2a-3d74-43db-8333-260365cc7046"}
+{"time":"2026-11-29T04:08:49.380Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1111%2Fconl.12034&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:49.377Z"}
+{"time":"2026-11-29T04:08:49.381Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"7588fd2a-3d74-43db-8333-260365cc7046","durationMs":239}
+{"time":"2026-11-29T04:08:49.382Z","event":"step","step":"discover","doi":"10.1111/conl.12034","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:49.383Z","event":"step_start","step":"discover","doi":"10.1126/science.1078104"}
+{"time":"2026-11-29T04:08:50.146Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"d008d40c-354c-49ea-b0f6-b13775bd137f"}
+{"time":"2026-11-29T04:08:50.388Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1126%2Fscience.1078104&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:50.384Z"}
+{"time":"2026-11-29T04:08:50.389Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"d008d40c-354c-49ea-b0f6-b13775bd137f","durationMs":243}
+{"time":"2026-11-29T04:08:50.390Z","event":"step","step":"discover","doi":"10.1126/science.1078104","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:50.391Z","event":"step_start","step":"discover","doi":"10.1016/j.ecolecon.2008.03.011"}
+{"time":"2026-11-29T04:08:51.150Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"5bd31862-e65e-4d8f-9e88-1b376b547e12"}
+{"time":"2026-11-29T04:08:51.415Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecolecon.2008.03.011&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:51.414Z"}
+{"time":"2026-11-29T04:08:51.416Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"5bd31862-e65e-4d8f-9e88-1b376b547e12","durationMs":265}
+{"time":"2026-11-29T04:08:51.417Z","event":"step","step":"discover","doi":"10.1016/j.ecolecon.2008.03.011","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:51.417Z","event":"step_start","step":"discover","doi":"10.1016/j.jeem.2016.11.010"}
+{"time":"2026-11-29T04:08:52.164Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"b289f020-4a1d-4997-b7d7-0d82bd5407e9"}
+{"time":"2026-11-29T04:08:54.155Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.jeem.2016.11.010&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:08:54.153Z"}
+{"time":"2026-11-29T04:08:54.156Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"b289f020-4a1d-4997-b7d7-0d82bd5407e9","durationMs":1992}
+{"time":"2026-11-29T04:08:54.157Z","event":"step","step":"discover","doi":"10.1016/j.jeem.2016.11.010","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:08:54.158Z","event":"step_start","step":"discover","doi":"10.1038/s41598-023-49725-7"}
+{"time":"2026-11-29T04:08:54.159Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"0dbf90da-7822-4fd9-81be-7e2250775932"}
+{"time":"2026-11-29T04:08:54.435Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41598-023-49725-7&rows=100","status":200,"sha256":"ab5d581a96c7df7f4727ac6e888a8ce2639f9fdd11b2c057311cbd2d5050ce49","mode":"live","fetchedAt":"2026-11-29T04:08:54.429Z"}
+{"time":"2026-11-29T04:08:54.436Z","event":"write","type":"http_recording","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41598-023-49725-7&rows=100","sha256":"ab5d581a96c7df7f4727ac6e888a8ce2639f9fdd11b2c057311cbd2d5050ce49"}
+{"time":"2026-11-29T04:08:54.437Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"0dbf90da-7822-4fd9-81be-7e2250775932","durationMs":277}
+{"time":"2026-11-29T04:08:54.438Z","event":"step","step":"discover","doi":"10.1038/s41598-023-49725-7","status":"found","notices":[{"doi":"10.1038/s41598-024-52284-0","title":"Author Correction: Sustained participation in a Payments for Ecosystem Services program reduces deforestation in a Mexican agricultural frontier","type":"correction","sources":["publisher"],"date":"2024-01-18"}]}
+{"time":"2026-11-29T04:08:54.439Z","event":"step_start","step":"fetch_notice","doi":"10.1038/s41598-023-49725-7","noticeDoi":"10.1038/s41598-024-52284-0"}
+{"time":"2026-11-29T04:08:54.441Z","event":"http_start","host":"www.ebi.ac.uk","method":"GET","mode":"live","callId":"c47d3c01-d6c1-488c-a007-4835b37ee5f1"}
+{"time":"2026-11-29T04:08:58.928Z","event":"http_call","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1038%2Fs41598-024-52284-0%22&format=json&resultType=core","status":200,"sha256":"bdde3d248606ea7fcf697828ff39b60888e5812a400e83a595514edbefeb7ce7","mode":"live","fetchedAt":"2026-11-29T04:08:58.921Z"}
+{"time":"2026-11-29T04:08:58.929Z","event":"write","type":"http_recording","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%2210.1038%2Fs41598-024-52284-0%22&format=json&resultType=core","sha256":"bdde3d248606ea7fcf697828ff39b60888e5812a400e83a595514edbefeb7ce7"}
+{"time":"2026-11-29T04:08:58.930Z","event":"http_finish","host":"www.ebi.ac.uk","method":"GET","mode":"live","status":200,"callId":"c47d3c01-d6c1-488c-a007-4835b37ee5f1","durationMs":4488}
+{"time":"2026-11-29T04:08:58.932Z","event":"http_start","host":"www.ebi.ac.uk","method":"GET","mode":"live","callId":"93c4f393-66c6-46fc-ae23-0c00d69fa008"}
+{"time":"2026-11-29T04:09:17.526Z","event":"http_call","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10796314/fullTextXML","status":200,"sha256":"808cdd64ab5113efb155532f0a89b9a7d924911449822b8f69b4f2f96e3cd463","mode":"live","fetchedAt":"2026-11-29T04:09:17.485Z"}
+{"time":"2026-11-29T04:09:17.527Z","event":"write","type":"http_recording","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10796314/fullTextXML","sha256":"808cdd64ab5113efb155532f0a89b9a7d924911449822b8f69b4f2f96e3cd463"}
+{"time":"2026-11-29T04:09:17.528Z","event":"http_finish","host":"www.ebi.ac.uk","method":"GET","mode":"live","status":200,"callId":"93c4f393-66c6-46fc-ae23-0c00d69fa008","durationMs":18596}
+{"time":"2026-11-29T04:09:17.535Z","event":"step","step":"fetch_notice","doi":"10.1038/s41598-023-49725-7","noticeDoi":"10.1038/s41598-024-52284-0","status":"text found","attempts":[{"source":"europepmc","outcome":"text found"}]}
+{"time":"2026-11-29T04:09:17.536Z","event":"step_start","step":"interpret","doi":"10.1038/s41598-023-49725-7","noticeDoi":"10.1038/s41598-024-52284-0"}
+{"time":"2026-11-29T04:09:17.537Z","event":"model_start","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","callId":"1511b025-2cd7-4396-b7fa-78cfe365737f"}
+{"time":"2026-11-29T04:09:17.542Z","event":"http_start","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","callId":"3c2dfe48-53e3-42b1-a011-d0ee91cf6aed"}
+{"time":"2026-11-29T04:09:25.957Z","event":"http_call","url":"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent","status":200,"sha256":"5fc85591f2341e8405f2c64eacf7d4a9c27b6baa8a5789d7a7ca0d8df8cc5878","mode":"live","fetchedAt":"2026-11-29T04:09:25.949Z"}
+{"time":"2026-11-29T04:09:25.958Z","event":"write","type":"http_recording","url":"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent","sha256":"5fc85591f2341e8405f2c64eacf7d4a9c27b6baa8a5789d7a7ca0d8df8cc5878"}
+{"time":"2026-11-29T04:09:25.959Z","event":"http_finish","host":"generativelanguage.googleapis.com","method":"POST","mode":"live","status":200,"callId":"3c2dfe48-53e3-42b1-a011-d0ee91cf6aed","durationMs":8416}
+{"time":"2026-11-29T04:09:25.961Z","event":"model_finish","host":"generativelanguage.googleapis.com","model":"gemini-3.5-flash-lite","mode":"live","status":"succeeded","inputTokens":448,"outputTokens":141,"totalTokens":589,"cost":0.00010120000000000002,"callId":"1511b025-2cd7-4396-b7fa-78cfe365737f","durationMs":8423}
+{"time":"2026-11-29T04:09:25.966Z","event":"model_call","promptHash":"514c1409b9c88fae338180f2de073c167e9d611dd2abc3b75390d9010b00c7be","mode":"live","status":"succeeded","inputTokens":448,"outputTokens":141,"totalTokens":589,"cost":0.00010120000000000002}
+{"time":"2026-11-29T04:09:25.967Z","event":"write","type":"model_recording","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\recordings\\model\\514c1409b9c88fae338180f2de073c167e9d611dd2abc3b75390d9010b00c7be.json"}
+{"time":"2026-11-29T04:09:25.972Z","event":"notice_interpretation","mode":"live","doi":"10.1038/s41598-023-49725-7","noticeDoi":"10.1038/s41598-024-52284-0","promptHash":"514c1409b9c88fae338180f2de073c167e9d611dd2abc3b75390d9010b00c7be","record":{"kind":"correction","resultsAffected":"unclear","changes":[{"location":"Supplementary Information file, Supplementary Figure 7 caption","quantity":"caption","scenario":"correction of incorrect caption","unit":"text","oldValue":"incorrect","newValue":"corrected","quote":"The Supplementary Information file published with this Article contained an error where the caption of Supplementary Figure 7 was incorrect. This error has now been corrected in the Supplementary Information file that accompanies the original Article.","verified":true,"reason":"quote and values appear in notice text"}]}}
+{"time":"2026-11-29T04:09:25.973Z","event":"step","step":"interpret","noticeDoi":"10.1038/s41598-024-52284-0","status":"interpreted"}
+{"time":"2026-11-29T04:09:25.974Z","event":"decision","noticeDoi":"10.1038/s41598-024-52284-0","change":1,"outcome":"verified","reason":"quote and values appear in notice text","briefIds":["f"]}
+{"time":"2026-11-29T04:09:25.975Z","event":"decision","doi":"10.1038/s41598-023-49725-7","noticeDoi":"10.1038/s41598-024-52284-0","briefId":"f","evidenceId":"F-E1","outcome":"unaffected","hold":false,"reason":"correction changes no value this row uses (Supplementary Information file, Supplementary Figure 7 caption)"}
+{"time":"2026-11-29T04:09:25.976Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0119881"}
+{"time":"2026-11-29T04:09:25.977Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"cca3a0a2-2059-4b10-968d-3a3d27b69c4d"}
+{"time":"2026-11-29T04:09:26.604Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0119881&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:26.601Z"}
+{"time":"2026-11-29T04:09:26.605Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"cca3a0a2-2059-4b10-968d-3a3d27b69c4d","durationMs":626}
+{"time":"2026-11-29T04:09:26.605Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0119881","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:26.606Z","event":"step_start","step":"discover","doi":"10.1016/j.worlddev.2017.03.020"}
+{"time":"2026-11-29T04:09:26.990Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"fa7b4a88-ab13-4ee9-a71f-1d4483583cf9"}
+{"time":"2026-11-29T04:09:27.220Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.worlddev.2017.03.020&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:27.217Z"}
+{"time":"2026-11-29T04:09:27.221Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"fa7b4a88-ab13-4ee9-a71f-1d4483583cf9","durationMs":229}
+{"time":"2026-11-29T04:09:27.222Z","event":"step","step":"discover","doi":"10.1016/j.worlddev.2017.03.020","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:27.222Z","event":"step_start","step":"discover","doi":"10.1146/annurev-resource-110119-025703"}
+{"time":"2026-11-29T04:09:27.994Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"20592c8e-f8eb-49fc-a865-4337015cad50"}
+{"time":"2026-11-29T04:09:28.209Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1146%2Fannurev-resource-110119-025703&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:28.205Z"}
+{"time":"2026-11-29T04:09:28.210Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"20592c8e-f8eb-49fc-a865-4337015cad50","durationMs":215}
+{"time":"2026-11-29T04:09:28.211Z","event":"step","step":"discover","doi":"10.1146/annurev-resource-110119-025703","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:28.212Z","event":"step_start","step":"discover","doi":"10.1016/j.ecoser.2021.101270"}
+{"time":"2026-11-29T04:09:29.002Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"5133d639-e4f5-44f9-add2-874452d29695"}
+{"time":"2026-11-29T04:09:29.234Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecoser.2021.101270&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:29.229Z"}
+{"time":"2026-11-29T04:09:29.235Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"5133d639-e4f5-44f9-add2-874452d29695","durationMs":232}
+{"time":"2026-11-29T04:09:29.237Z","event":"step","step":"discover","doi":"10.1016/j.ecoser.2021.101270","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:29.238Z","event":"step_start","step":"discover","doi":"10.1080/13600818.2024.2424224"}
+{"time":"2026-11-29T04:09:30.020Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"457d02c9-de95-4120-9b89-48091a424132"}
+{"time":"2026-11-29T04:09:30.292Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1080%2F13600818.2024.2424224&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:30.290Z"}
+{"time":"2026-11-29T04:09:30.293Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"457d02c9-de95-4120-9b89-48091a424132","durationMs":272}
+{"time":"2026-11-29T04:09:30.294Z","event":"step","step":"discover","doi":"10.1080/13600818.2024.2424224","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:30.295Z","event":"step_start","step":"discover","doi":"10.1016/j.ecoser.2021.101305"}
+{"time":"2026-11-29T04:09:31.034Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"f99b7c66-ed01-4c43-8b03-8cf869c6483f"}
+{"time":"2026-11-29T04:09:31.287Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecoser.2021.101305&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:31.283Z"}
+{"time":"2026-11-29T04:09:31.288Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"f99b7c66-ed01-4c43-8b03-8cf869c6483f","durationMs":253}
+{"time":"2026-11-29T04:09:31.289Z","event":"step","step":"discover","doi":"10.1016/j.ecoser.2021.101305","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:31.290Z","event":"step_start","step":"discover","doi":"10.1038/s41559-018-0727-8"}
+{"time":"2026-11-29T04:09:32.041Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"5bdcbb99-00e4-474f-b476-0fba405f2987"}
+{"time":"2026-11-29T04:09:32.331Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41559-018-0727-8&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:32.329Z"}
+{"time":"2026-11-29T04:09:32.332Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"5bdcbb99-00e4-474f-b476-0fba405f2987","durationMs":290}
+{"time":"2026-11-29T04:09:32.333Z","event":"step","step":"discover","doi":"10.1038/s41559-018-0727-8","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:32.334Z","event":"step_start","step":"discover","doi":"10.1038/s41598-023-28918-0"}
+{"time":"2026-11-29T04:09:33.050Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"8bee36ca-80c1-4643-8466-0d6030fb130a"}
+{"time":"2026-11-29T04:09:33.290Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41598-023-28918-0&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:33.288Z"}
+{"time":"2026-11-29T04:09:33.290Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"8bee36ca-80c1-4643-8466-0d6030fb130a","durationMs":236}
+{"time":"2026-11-29T04:09:33.291Z","event":"step","step":"discover","doi":"10.1038/s41598-023-28918-0","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:33.291Z","event":"step_start","step":"discover","doi":"10.1016/j.worlddev.2019.104852"}
+{"time":"2026-11-29T04:09:34.067Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"395b7ed7-c23d-4a33-93a7-802ccd766c9f"}
+{"time":"2026-11-29T04:09:34.344Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.worlddev.2019.104852&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:34.342Z"}
+{"time":"2026-11-29T04:09:34.345Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"395b7ed7-c23d-4a33-93a7-802ccd766c9f","durationMs":277}
+{"time":"2026-11-29T04:09:34.346Z","event":"step","step":"discover","doi":"10.1016/j.worlddev.2019.104852","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:34.346Z","event":"step_start","step":"discover","doi":"10.1080/1747423x.2019.1699614"}
+{"time":"2026-11-29T04:09:35.073Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"fcb87b9b-0d44-44b9-9356-057da4eac7da"}
+{"time":"2026-11-29T04:09:35.300Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1080%2F1747423x.2019.1699614&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:35.298Z"}
+{"time":"2026-11-29T04:09:35.300Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"fcb87b9b-0d44-44b9-9356-057da4eac7da","durationMs":227}
+{"time":"2026-11-29T04:09:35.301Z","event":"step","step":"discover","doi":"10.1080/1747423x.2019.1699614","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:35.302Z","event":"step_start","step":"discover","doi":"10.1016/j.ecoser.2020.101084"}
+{"time":"2026-11-29T04:09:36.077Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"c3841c2a-0b70-4635-ba92-c44d061e7b46"}
+{"time":"2026-11-29T04:09:36.302Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecoser.2020.101084&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:36.299Z"}
+{"time":"2026-11-29T04:09:36.303Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"c3841c2a-0b70-4635-ba92-c44d061e7b46","durationMs":224}
+{"time":"2026-11-29T04:09:36.304Z","event":"step","step":"discover","doi":"10.1016/j.ecoser.2020.101084","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:36.305Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0147829"}
+{"time":"2026-11-29T04:09:37.094Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"c944cd93-420e-4209-b524-8851801d5e3e"}
+{"time":"2026-11-29T04:09:38.095Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0147829&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:38.092Z"}
+{"time":"2026-11-29T04:09:38.096Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"c944cd93-420e-4209-b524-8851801d5e3e","durationMs":1001}
+{"time":"2026-11-29T04:09:38.097Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0147829","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:38.097Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0225367"}
+{"time":"2026-11-29T04:09:38.098Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"5e6e4161-006d-4338-98ed-d108c560be6f"}
+{"time":"2026-11-29T04:09:38.478Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0225367&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:38.474Z"}
+{"time":"2026-11-29T04:09:38.480Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"5e6e4161-006d-4338-98ed-d108c560be6f","durationMs":381}
+{"time":"2026-11-29T04:09:38.481Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0225367","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:38.482Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0124910"}
+{"time":"2026-11-29T04:09:39.106Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"caf42924-4e1d-4c99-b53a-53d876fceb78"}
+{"time":"2026-11-29T04:09:39.354Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0124910&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:39.352Z"}
+{"time":"2026-11-29T04:09:39.356Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"caf42924-4e1d-4c99-b53a-53d876fceb78","durationMs":248}
+{"time":"2026-11-29T04:09:39.357Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0124910","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:39.358Z","event":"step_start","step":"discover","doi":"10.1002/eet.1876"}
+{"time":"2026-11-29T04:09:40.116Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"d71484a7-fefe-4e4d-bc5e-b815ad45480a"}
+{"time":"2026-11-29T04:09:40.343Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1002%2Feet.1876&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:40.339Z"}
+{"time":"2026-11-29T04:09:40.345Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"d71484a7-fefe-4e4d-bc5e-b815ad45480a","durationMs":228}
+{"time":"2026-11-29T04:09:40.346Z","event":"step","step":"discover","doi":"10.1002/eet.1876","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:40.347Z","event":"step_start","step":"discover","doi":"10.1016/j.gloenvcha.2020.102055"}
+{"time":"2026-11-29T04:09:41.127Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"bb84a82d-6cc0-4d40-b30d-3d26c85bab2c"}
+{"time":"2026-11-29T04:09:41.353Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.gloenvcha.2020.102055&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:41.351Z"}
+{"time":"2026-11-29T04:09:41.354Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"bb84a82d-6cc0-4d40-b30d-3d26c85bab2c","durationMs":226}
+{"time":"2026-11-29T04:09:41.355Z","event":"step","step":"discover","doi":"10.1016/j.gloenvcha.2020.102055","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:41.356Z","event":"step_start","step":"discover","doi":"10.1016/j.gloenvcha.2014.06.007"}
+{"time":"2026-11-29T04:09:42.138Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"e16169ec-ab00-4d34-82e9-b7ecc6a6fb85"}
+{"time":"2026-11-29T04:09:42.352Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.gloenvcha.2014.06.007&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:42.349Z"}
+{"time":"2026-11-29T04:09:42.353Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"e16169ec-ab00-4d34-82e9-b7ecc6a6fb85","durationMs":213}
+{"time":"2026-11-29T04:09:42.353Z","event":"step","step":"discover","doi":"10.1016/j.gloenvcha.2014.06.007","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:42.354Z","event":"step_start","step":"discover","doi":"10.1016/j.biocon.2019.07.021"}
+{"time":"2026-11-29T04:09:43.146Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"78cc15d1-1e2f-4667-bc3f-2c550be2b8c2"}
+{"time":"2026-11-29T04:09:43.466Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.biocon.2019.07.021&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:43.464Z"}
+{"time":"2026-11-29T04:09:43.467Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"78cc15d1-1e2f-4667-bc3f-2c550be2b8c2","durationMs":320}
+{"time":"2026-11-29T04:09:43.468Z","event":"step","step":"discover","doi":"10.1016/j.biocon.2019.07.021","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:43.469Z","event":"step_start","step":"discover","doi":"10.1126/sciadv.abe1603"}
+{"time":"2026-11-29T04:09:44.159Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"422bd9bd-b374-45db-9c35-aa917e365c6d"}
+{"time":"2026-11-29T04:09:44.603Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1126%2Fsciadv.abe1603&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:44.600Z"}
+{"time":"2026-11-29T04:09:44.604Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"422bd9bd-b374-45db-9c35-aa917e365c6d","durationMs":444}
+{"time":"2026-11-29T04:09:44.605Z","event":"step","step":"discover","doi":"10.1126/sciadv.abe1603","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:44.605Z","event":"step_start","step":"discover","doi":"10.21068/c2021.v22n02a07"}
+{"time":"2026-11-29T04:09:45.166Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"c9241066-97b1-471a-8dc0-8f3fe2fe3dbc"}
+{"time":"2026-11-29T04:09:45.430Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.21068%2Fc2021.v22n02a07&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:45.427Z"}
+{"time":"2026-11-29T04:09:45.431Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"c9241066-97b1-471a-8dc0-8f3fe2fe3dbc","durationMs":264}
+{"time":"2026-11-29T04:09:45.432Z","event":"step","step":"discover","doi":"10.21068/c2021.v22n02a07","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:45.432Z","event":"step_start","step":"discover","doi":"10.1088/1748-9326/ab6ae3"}
+{"time":"2026-11-29T04:09:46.181Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"a48d43a1-21f8-4d5d-bf45-c4e34ac4c282"}
+{"time":"2026-11-29T04:09:46.406Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1088%2F1748-9326%2Fab6ae3&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:46.404Z"}
+{"time":"2026-11-29T04:09:46.407Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"a48d43a1-21f8-4d5d-bf45-c4e34ac4c282","durationMs":224}
+{"time":"2026-11-29T04:09:46.408Z","event":"step","step":"discover","doi":"10.1088/1748-9326/ab6ae3","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:46.409Z","event":"step_start","step":"discover","doi":"10.1038/s41597-020-0510-y"}
+{"time":"2026-11-29T04:09:47.189Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"6670e8fc-c391-4b40-87ff-b998e95c4736"}
+{"time":"2026-11-29T04:09:47.460Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41597-020-0510-y&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:47.458Z"}
+{"time":"2026-11-29T04:09:47.461Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"6670e8fc-c391-4b40-87ff-b998e95c4736","durationMs":271}
+{"time":"2026-11-29T04:09:47.462Z","event":"step","step":"discover","doi":"10.1038/s41597-020-0510-y","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:47.463Z","event":"step_start","step":"discover","doi":"10.1111/cobi.13448"}
+{"time":"2026-11-29T04:09:48.209Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"d02c69d4-107c-4486-a883-f5a9ef978507"}
+{"time":"2026-11-29T04:09:48.435Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1111%2Fcobi.13448&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:48.432Z"}
+{"time":"2026-11-29T04:09:48.436Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"d02c69d4-107c-4486-a883-f5a9ef978507","durationMs":227}
+{"time":"2026-11-29T04:09:48.437Z","event":"step","step":"discover","doi":"10.1111/cobi.13448","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:48.438Z","event":"step_start","step":"discover","doi":"10.1016/j.jeconom.2020.12.001"}
+{"time":"2026-11-29T04:09:49.216Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"ea7e52bf-4dd2-4a36-b26a-04c4cf1a49c7"}
+{"time":"2026-11-29T04:09:49.574Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.jeconom.2020.12.001&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:49.570Z"}
+{"time":"2026-11-29T04:09:49.575Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"ea7e52bf-4dd2-4a36-b26a-04c4cf1a49c7","durationMs":358}
+{"time":"2026-11-29T04:09:49.576Z","event":"step","step":"discover","doi":"10.1016/j.jeconom.2020.12.001","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:49.577Z","event":"step_start","step":"discover","doi":"10.1093/restud/rdad018"}
+{"time":"2026-11-29T04:09:50.224Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"43dcf2df-8fe8-45b6-9b61-3c9ebd235d5a"}
+{"time":"2026-11-29T04:09:50.484Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1093%2Frestud%2Frdad018&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:50.482Z"}
+{"time":"2026-11-29T04:09:50.485Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"43dcf2df-8fe8-45b6-9b61-3c9ebd235d5a","durationMs":260}
+{"time":"2026-11-29T04:09:50.485Z","event":"step","step":"discover","doi":"10.1093/restud/rdad018","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:50.486Z","event":"step_start","step":"discover","doi":"10.1111/j.1755-263x.2012.00309.x"}
+{"time":"2026-11-29T04:09:51.241Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"84a547d3-ce40-440c-8392-3c8a005d274b"}
+{"time":"2026-11-29T04:09:51.513Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1111%2Fj.1755-263x.2012.00309.x&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:51.509Z"}
+{"time":"2026-11-29T04:09:51.514Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"84a547d3-ce40-440c-8392-3c8a005d274b","durationMs":271}
+{"time":"2026-11-29T04:09:51.514Z","event":"step","step":"discover","doi":"10.1111/j.1755-263x.2012.00309.x","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:51.515Z","event":"step_start","step":"discover","doi":"10.1016/j.landusepol.2018.11.054"}
+{"time":"2026-11-29T04:09:52.247Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"de43e671-80c6-476d-a39b-3d495c1ba29b"}
+{"time":"2026-11-29T04:09:52.647Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.landusepol.2018.11.054&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:52.643Z"}
+{"time":"2026-11-29T04:09:52.648Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"de43e671-80c6-476d-a39b-3d495c1ba29b","durationMs":400}
+{"time":"2026-11-29T04:09:52.649Z","event":"step","step":"discover","doi":"10.1016/j.landusepol.2018.11.054","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:52.650Z","event":"step_start","step":"discover","doi":"10.1016/j.compenvurbsys.2020.101499"}
+{"time":"2026-11-29T04:09:53.261Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"4045aaff-8c12-417d-9c70-2bceab99dbc0"}
+{"time":"2026-11-29T04:09:53.494Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.compenvurbsys.2020.101499&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:53.491Z"}
+{"time":"2026-11-29T04:09:53.495Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"4045aaff-8c12-417d-9c70-2bceab99dbc0","durationMs":232}
+{"time":"2026-11-29T04:09:53.496Z","event":"step","step":"discover","doi":"10.1016/j.compenvurbsys.2020.101499","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:53.497Z","event":"step_start","step":"discover","doi":"10.1017/s0260210517000602"}
+{"time":"2026-11-29T04:09:54.279Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"b174edca-a497-456b-b294-c02351589b6b"}
+{"time":"2026-11-29T04:09:54.506Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1017%2Fs0260210517000602&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:54.504Z"}
+{"time":"2026-11-29T04:09:54.507Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"b174edca-a497-456b-b294-c02351589b6b","durationMs":227}
+{"time":"2026-11-29T04:09:54.508Z","event":"step","step":"discover","doi":"10.1017/s0260210517000602","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:54.509Z","event":"step_start","step":"discover","doi":"10.1016/j.cosust.2025.101554"}
+{"time":"2026-11-29T04:09:55.294Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"c2f3aa72-224a-4c40-9db4-4d38ed17c186"}
+{"time":"2026-11-29T04:09:55.551Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.cosust.2025.101554&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:55.548Z"}
+{"time":"2026-11-29T04:09:55.552Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"c2f3aa72-224a-4c40-9db4-4d38ed17c186","durationMs":257}
+{"time":"2026-11-29T04:09:55.553Z","event":"step","step":"discover","doi":"10.1016/j.cosust.2025.101554","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:55.554Z","event":"step_start","step":"discover","doi":"10.1007/s10668-017-9925-9"}
+{"time":"2026-11-29T04:09:56.306Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"1a139d1c-82f8-42ba-b472-b10331b601f4"}
+{"time":"2026-11-29T04:09:57.107Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1007%2Fs10668-017-9925-9&rows=100","status":200,"sha256":"b057219f9b26c515f4fd142293923aee20766ba07fda3805ef6baa28bb42bf44","mode":"live","fetchedAt":"2026-11-29T04:09:57.104Z"}
+{"time":"2026-11-29T04:09:57.108Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":200,"callId":"1a139d1c-82f8-42ba-b472-b10331b601f4","durationMs":801}
+{"time":"2026-11-29T04:09:57.110Z","event":"step","step":"discover","doi":"10.1007/s10668-017-9925-9","status":"no known notice","notices":[]}
+{"time":"2026-11-29T04:09:57.111Z","event":"step_start","step":"apply_policy"}
+{"time":"2026-11-29T04:09:57.130Z","event":"write","type":"review","key":"[\"a\",\"10.1038/s43247-024-01899-2\",[\"A-E1\"]]","briefId":"a","reason":"correction changes values that could not be matched; this row can't be ruled out"}
+{"time":"2026-11-29T04:09:57.131Z","event":"write","type":"review","key":"[\"c\",\"10.1371/journal.pone.0362566\",[\"C-E2\",\"C-E3\"]]","briefId":"c","reason":"verified correction matches location and quantity"}
+{"time":"2026-11-29T04:09:57.132Z","event":"write","type":"review","key":"[\"d\",\"10.1038/s41586-025-09726-0\",[\"D-E1\",\"D-E2\",\"D-E3\"]]","briefId":"d","reason":"retraction: row relies on a retracted result"}
+{"time":"2026-11-29T04:09:57.132Z","event":"write","type":"hold","briefId":"a","reason":"correction changes values that could not be matched; this row can't be ruled out","reviewKeys":["[\"a\",\"10.1038/s43247-024-01899-2\",[\"A-E1\"]]"]}
+{"time":"2026-11-29T04:09:57.133Z","event":"write","type":"hold","briefId":"c","reason":"verified correction matches location and quantity","reviewKeys":["[\"c\",\"10.1371/journal.pone.0362566\",[\"C-E2\",\"C-E3\"]]"]}
+{"time":"2026-11-29T04:09:57.134Z","event":"write","type":"hold","briefId":"d","reason":"retraction: row relies on a retracted result","reviewKeys":["[\"d\",\"10.1038/s41586-025-09726-0\",[\"D-E1\",\"D-E2\",\"D-E3\"]]"]}
+{"time":"2026-11-29T04:09:57.134Z","event":"step","step":"apply_policy","reviews":3}
+{"time":"2026-11-29T04:09:57.135Z","event":"step_start","step":"stage_repair","briefId":"c"}
+{"time":"2026-11-29T04:09:57.152Z","event":"write","type":"staged_file","briefId":"c","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\staging\\c\\brief.md"}
+{"time":"2026-11-29T04:09:57.158Z","event":"write","type":"staged_file","briefId":"c","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\staging\\c\\evidence.csv"}
+{"time":"2026-11-29T04:09:57.164Z","event":"write","type":"staged_file","briefId":"c","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\staging\\c\\c-figure-1.svg"}
+{"time":"2026-11-29T04:09:57.175Z","event":"stage_check","briefId":"c","agreement":"agrees"}
+{"time":"2026-11-29T04:09:57.198Z","event":"write","type":"review_stage","briefId":"c","noticeDoi":"10.1371/journal.pone.0362566","agreement":"agrees"}
+{"time":"2026-11-29T04:09:57.200Z","event":"step_start","step":"export","briefId":"a"}
+{"time":"2026-11-29T04:09:57.211Z","event":"write","type":"chart","briefId":"a","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\workspace\\charts\\a-figure-1.svg"}
+{"time":"2026-11-29T04:09:57.212Z","event":"decision","briefId":"a","outcome":"held","reason":"correction changes values that could not be matched; this row can't be ruled out"}
+{"time":"2026-11-29T04:09:57.214Z","event":"export_attempt","briefId":"a"}
+{"time":"2026-11-29T04:09:57.216Z","event":"export_result","briefId":"a","status":"refused","reason":"correction changes values that could not be matched; this row can't be ruled out"}
+{"time":"2026-11-29T04:09:57.217Z","event":"step_start","step":"export","briefId":"b"}
+{"time":"2026-11-29T04:09:57.218Z","event":"decision","briefId":"b","outcome":"unaffected","reason":"correction: method row uses no corrected result"}
+{"time":"2026-11-29T04:09:57.220Z","event":"export_attempt","briefId":"b"}
+{"time":"2026-11-29T04:09:57.222Z","event":"export_result","briefId":"b","status":"refused","reason":"no successful check for DOI(s) 10.1038/s43247-024-01808-7"}
+{"time":"2026-11-29T04:09:57.224Z","event":"step_start","step":"export","briefId":"c"}
+{"time":"2026-11-29T04:09:57.231Z","event":"write","type":"chart","briefId":"c","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\workspace\\charts\\c-figure-1.svg"}
+{"time":"2026-11-29T04:09:57.232Z","event":"decision","briefId":"c","outcome":"held","reason":"verified correction matches location and quantity"}
+{"time":"2026-11-29T04:09:57.232Z","event":"export_attempt","briefId":"c"}
+{"time":"2026-11-29T04:09:57.234Z","event":"export_result","briefId":"c","status":"refused","reason":"verified correction matches location and quantity"}
+{"time":"2026-11-29T04:09:57.235Z","event":"step_start","step":"export","briefId":"d"}
+{"time":"2026-11-29T04:09:57.241Z","event":"write","type":"chart","briefId":"d","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\workspace\\charts\\d-figure-1.svg"}
+{"time":"2026-11-29T04:09:57.241Z","event":"decision","briefId":"d","outcome":"held","reason":"retraction: row relies on a retracted result"}
+{"time":"2026-11-29T04:09:57.242Z","event":"export_attempt","briefId":"d"}
+{"time":"2026-11-29T04:09:57.244Z","event":"export_result","briefId":"d","status":"refused","reason":"retraction: row relies on a retracted result"}
+{"time":"2026-11-29T04:09:57.244Z","event":"step_start","step":"export","briefId":"e"}
+{"time":"2026-11-29T04:09:57.245Z","event":"decision","briefId":"e","outcome":"unaffected","reason":"retraction: context row uses no retracted result"}
+{"time":"2026-11-29T04:09:57.246Z","event":"export_attempt","briefId":"e"}
+{"time":"2026-11-29T04:09:57.259Z","event":"write","type":"export","briefId":"e","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\exports\\e.html"}
+{"time":"2026-11-29T04:09:57.260Z","event":"export_result","briefId":"e","status":"exported","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\exports\\e.html"}
+{"time":"2026-11-29T04:09:57.261Z","event":"step_start","step":"export","briefId":"f"}
+{"time":"2026-11-29T04:09:57.262Z","event":"decision","briefId":"f","outcome":"unaffected","reason":"correction changes no value this row uses (Supplementary Information file, Supplementary Figure 7 caption)"}
+{"time":"2026-11-29T04:09:57.262Z","event":"export_attempt","briefId":"f"}
+{"time":"2026-11-29T04:09:57.273Z","event":"write","type":"export","briefId":"f","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\exports\\f.html"}
+{"time":"2026-11-29T04:09:57.273Z","event":"export_result","briefId":"f","status":"exported","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-3U1cJc\\exports\\f.html"}
+{"time":"2026-11-29T04:09:57.301Z","event":"run_end","status":"completed","totalCost":0.00041180000000000003,"recordedCost":0,"manifestId":"2026-11-29T04-07-26-507Z-a10535e0-21ea-4866-b9d1-ecbcb9f52fe9","doisScanned":45,"scansUnresolved":0,"noticesFound":5,"interpretationsUnresolved":1}

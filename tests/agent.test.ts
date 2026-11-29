@@ -279,7 +279,8 @@ test("the frozen run replays the decisions, interpretations, attempts and prompt
   // The older trace used an underspecified reason for rows excluded after a complete match.
   const expected = comparableTrace(liveTrace).map(entry => entry.reason === "no verified correction matches this row"
     ? { ...entry, reason: "all verified correction changes are accounted for by other evidence rows" } : entry);
-  assert.deepEqual(comparableTrace(replayTrace), expected);
+  const recordedBriefs = new Set(liveTrace.filter(entry => entry.event === "export_result").map(entry => entry.briefId));
+  assert.deepEqual(comparableTrace(replayTrace).filter(entry => !entry.briefId || recordedBriefs.has(entry.briefId)), expected);
 });
 
 test("the frozen run reproduces the expected holds, exports, notices and warming repair", async t => {
@@ -294,7 +295,7 @@ test("the frozen run reproduces the expected holds, exports, notices and warming
     "10.1038/s41586-025-09726-0", "10.1038/s43247-024-01899-2", "10.1371/journal.pone.0362566"].sort());
   const store = await loadStore(root, signal);
   assert.deepEqual(Object.keys(store.holds).sort(), ["a", "c", "d"]);
-  assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html", "review"]);
+  assert.deepEqual((await readdir(join(root, "exports"))).sort(), ["b.html", "e.html", "f.html", "review"]);
   const review = store.reviews[store.holds.a.reviewKeys[0]];
   assert.equal(review.agreement, "agrees");
   assert.equal(review.stagedPaths.length, 3);
@@ -376,7 +377,8 @@ test("review pages show the staged repair and approval refuses changes to the fi
   assert.equal(await readFile(briefPath, "utf8"), staged.toString("utf8"));
   const evidence = parseEvidence(await readFile(join(root, "workspace", "evidence.csv"), "utf8"));
   assert.equal(evidence.rows.find(row => row.evidence_id === "A-E1")?.value, "0.8");
-  assert.equal(evidence.rows.length, 9);
+  assert.equal(evidence.rows.find(row => row.evidence_id === "F-E1")?.value, "");
+  assert.equal(evidence.rows.length, 10);
   assert.match(await readFile(join(root, "workspace", "charts", "a-figure-1.svg"), "utf8"), /data-value="0.8"/);
   assert.equal((await fetch(base + "/reviews/a.html")).status, 404);
 
@@ -689,6 +691,44 @@ test("a live verified correction without a match holds every result row and remo
   assert.match(review, /<strong>Unverified<\/strong><br>quote missing from notice text/);
 });
 
+test("a verified caption correction clears unrelated result evidence and reviews the cited figure", async () => {
+  const work = (await loadWorkspace(repo, signal)).dois.get("10.1038/s41598-023-49725-7")!;
+  const [result] = work.rows;
+  assert.equal(result.evidence_id, "F-E1");
+  const notice = { doi: "10.1038/s41598-024-52284-0", type: "correction", sources: ["publisher"] };
+  const location = "Supplementary Information file";
+  const quote = "The caption of Supplementary Figure 7 was incorrect and has been corrected.";
+  const record: ChangeRecord = { kind: "correction", resultsAffected: "unclear", changes: [
+    { location, quantity: "caption", scenario: "Supplementary Figure 7", unit: "text",
+      oldValue: "incorrect", newValue: "corrected", quote },
+  ] };
+  const changes = verifyChanges(record, quote);
+  assert.ok(changes[0].verified);
+  const decisions = matchNotice(notice, { status: "interpreted", record: { ...record, changes } },
+    [result, { ...result, evidence_id: "F-E2", scenario: "Supplementary Figure 7" },
+      { ...result, evidence_id: "F-E3", scenario: "Supplementary Figure 8" }]);
+  assert.deepEqual(decisions.map(({ outcome, hold, reason }) => [outcome, hold, reason]), [
+    ["unaffected", false, "correction changes no value this row uses (caption in Supplementary Information file)"],
+    ["review", true, "correction changes text related to this row"],
+    ["unaffected", false, "correction changes no value this row uses (caption in Supplementary Information file)"],
+  ]);
+});
+
+test("unmatched numeric changes hold for review even when overall results are unchanged", async () => {
+  const { rows } = (await loadWorkspace(repo, signal)).dois.get(cohortPaper)!;
+  const notice = { doi: cohortNotice, type: "correction", sources: ["publisher"] };
+  const quote = "The pilot threshold was changed from 99 seconds to 100 seconds. Overall results are unchanged.";
+  const record: ChangeRecord = { kind: "correction", resultsAffected: "no", changes: [
+    { location: "Appendix", quantity: "Pilot threshold", scenario: "", unit: "seconds",
+      oldValue: "99 seconds", newValue: "100 seconds", quote },
+  ] };
+  const changes = verifyChanges(record, quote);
+  assert.ok(changes[0].verified);
+  const decisions = matchNotice(notice, { status: "interpreted", record: { ...record, changes } }, rows);
+  assert.ok(decisions.length > 0);
+  assert.ok(decisions.every(({ outcome, hold }) => outcome === "review" && hold));
+});
+
 test("the 2024 correction alone leaves D evidence unaffected", async () => {
   const workspace = await loadWorkspace(repo, signal);
   const work = workspace.dois.get("10.1038/s41586-024-07219-0")!;
@@ -766,8 +806,8 @@ test("strict workspace parsing reports malformed rows and broken CSL JSON as unr
   const root = await fixture(t);
   const evidence = await readFile(join(root, "workspace", "evidence.csv"), "utf8");
   const invalid = parseEvidence(evidence + "A-E2,a,too,few,fields\n");
-  assert.equal(invalid.rows.length, 9);
-  assert.match(invalid.issues[0].reason, /unresolved: evidence\.csv line 11/);
+  assert.equal(invalid.rows.length, 10);
+  assert.match(invalid.issues[0].reason, /unresolved: evidence\.csv line 12/);
   const duplicate = parseEvidence(evidence + '"A-E1",a,too,few,fields\n');
   assert.ok(duplicate.issues.some(issue => issue.evidenceId === "A-E1" && issue.reason.includes("duplicate evidence ID")));
   await writeFile(join(root, "workspace", "bibliography.json"), "[");

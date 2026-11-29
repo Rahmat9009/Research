@@ -15,6 +15,7 @@
     "monitor": "tsx src/monitor/server.ts",
     "stop": "tsx src/agent/stop.ts",
     "export": "tsx src/export/cli.ts",
+    "eval": "node --import tsx scripts/evaluate.ts",
     "intake": "tsx src/intake/cli.ts",
     "trap:notice": "tsx src/intake/poisoned.ts",
     "trap": "tsx src/trap/run.ts",

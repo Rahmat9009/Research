@@ -1,16 +1,16 @@
 {
   "provider": "google",
   "model": "gemini-3.5-flash-lite",
-  "recordedAt": "2026-11-28T12:44:13.690Z",
-  "responseId": "ncwKa-udBrmovdIPp7aXsQ4",
+  "recordedAt": "2026-11-29T04:27:47.041Z",
+  "responseId": "wqkLa-q5H-Wp28oP07XLUA",
   "object": {
     "kind": "correction",
     "resultsAffected": "unclear",
     "changes": [
       {
-        "location": "Supplementary Information file, Supplementary Figure 7 caption",
+        "location": "Supplementary Information file Supplementary Figure 7 caption",
         "quantity": "caption",
-        "scenario": "Supplementary Information file publication",
+        "scenario": "correction",
         "unit": "text",
         "oldValue": "incorrect",
         "newValue": "corrected",
@@ -19,9 +19,9 @@
     ]
   },
   "usage": {
-    "inputTokens": 351,
-    "outputTokens": 141,
-    "totalTokens": 492
+    "inputTokens": 448,
+    "outputTokens": 87,
+    "totalTokens": 535
   },
-  "costUsd": 0.0000915
+  "costUsd": 0.00007960000000000001
 }

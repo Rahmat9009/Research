@@ -1,0 +1,275 @@
+{"time":"2026-11-29T04:00:58.296Z","event":"run_start","mode":"live","runId":"2026-11-29T04-00-58-292Z-5907a521-b4af-434e-80fd-316ce5ccbb87","trigger":"manual","maxRunUsd":0.5}
+{"time":"2026-11-29T04:00:58.309Z","event":"step_start","step":"load_workspace"}
+{"time":"2026-11-29T04:00:58.472Z","event":"step","step":"load_workspace","briefs":6,"dois":45,"issues":[{"briefId":"f","evidenceId":"F-E1","reason":"unresolved: evidence.csv line 11 (missing result value)"},{"briefId":"f","evidenceId":"F-E1","reason":"unresolved: F-E1 has no valid evidence row"}]}
+{"time":"2026-11-29T04:00:58.477Z","event":"step_start","step":"discover","doi":"10.1038/s43247-024-01808-7"}
+{"time":"2026-11-29T04:00:58.548Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"8c934bbc-5598-48a3-9302-01cf50aeeaaa"}
+{"time":"2026-11-29T04:00:58.925Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs43247-024-01808-7&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:00:58.925Z"}
+{"time":"2026-11-29T04:00:58.927Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"8c934bbc-5598-48a3-9302-01cf50aeeaaa","durationMs":378}
+{"time":"2026-11-29T04:00:58.928Z","event":"step","step":"discover","doi":"10.1038/s43247-024-01808-7","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:00:58.929Z","event":"decision","doi":"10.1038/s43247-024-01808-7","briefId":"a","outcome":"review","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed","hold":true}
+{"time":"2026-11-29T04:00:58.930Z","event":"decision","doi":"10.1038/s43247-024-01808-7","briefId":"b","outcome":"review","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed","hold":false}
+{"time":"2026-11-29T04:00:58.931Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0340539"}
+{"time":"2026-11-29T04:00:59.604Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"9a456056-c3e0-40bf-84a4-115db3cdc711"}
+{"time":"2026-11-29T04:00:59.615Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0340539&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:00:59.615Z"}
+{"time":"2026-11-29T04:00:59.616Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"9a456056-c3e0-40bf-84a4-115db3cdc711","durationMs":11}
+{"time":"2026-11-29T04:00:59.617Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0340539","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:00:59.618Z","event":"decision","doi":"10.1371/journal.pone.0340539","briefId":"c","outcome":"review","reason":"unresolved: notice discovery for 10.1371/journal.pone.0340539 — network request failed","hold":true}
+{"time":"2026-11-29T04:00:59.619Z","event":"step_start","step":"discover","doi":"10.1038/s41586-024-07219-0"}
+{"time":"2026-11-29T04:01:00.621Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"8ede05e0-3bc6-47cc-adce-7c127b69e2f5"}
+{"time":"2026-11-29T04:01:00.631Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41586-024-07219-0&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:00.630Z"}
+{"time":"2026-11-29T04:01:00.632Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"8ede05e0-3bc6-47cc-adce-7c127b69e2f5","durationMs":9}
+{"time":"2026-11-29T04:01:00.633Z","event":"step","step":"discover","doi":"10.1038/s41586-024-07219-0","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:00.634Z","event":"decision","doi":"10.1038/s41586-024-07219-0","briefId":"d","outcome":"review","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed","hold":true}
+{"time":"2026-11-29T04:01:00.634Z","event":"decision","doi":"10.1038/s41586-024-07219-0","briefId":"e","outcome":"review","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed","hold":false}
+{"time":"2026-11-29T04:01:00.635Z","event":"step_start","step":"discover","doi":"10.1038/s41586-025-09802-5"}
+{"time":"2026-11-29T04:01:01.632Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"920970d6-25c5-4692-a8ea-208758d68eff"}
+{"time":"2026-11-29T04:01:01.641Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41586-025-09802-5&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:01.641Z"}
+{"time":"2026-11-29T04:01:01.642Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"920970d6-25c5-4692-a8ea-208758d68eff","durationMs":8}
+{"time":"2026-11-29T04:01:01.643Z","event":"step","step":"discover","doi":"10.1038/s41586-025-09802-5","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:01.643Z","event":"step_start","step":"discover","doi":"10.1073/pnas.0812540106"}
+{"time":"2026-11-29T04:01:02.640Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"1a2a5ae3-3f94-459b-b3fe-f38ffa2470d8"}
+{"time":"2026-11-29T04:01:02.651Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1073%2Fpnas.0812540106&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:02.650Z"}
+{"time":"2026-11-29T04:01:02.651Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"1a2a5ae3-3f94-459b-b3fe-f38ffa2470d8","durationMs":10}
+{"time":"2026-11-29T04:01:02.652Z","event":"step","step":"discover","doi":"10.1073/pnas.0812540106","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:02.653Z","event":"step_start","step":"discover","doi":"10.1038/s41561-020-0592-3"}
+{"time":"2026-11-29T04:01:03.654Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"12a5210e-e6ec-4894-85e3-fb8a40f78818"}
+{"time":"2026-11-29T04:01:03.666Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41561-020-0592-3&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:03.666Z"}
+{"time":"2026-11-29T04:01:03.667Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"12a5210e-e6ec-4894-85e3-fb8a40f78818","durationMs":11}
+{"time":"2026-11-29T04:01:03.668Z","event":"step","step":"discover","doi":"10.1038/s41561-020-0592-3","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:03.670Z","event":"step_start","step":"discover","doi":"10.1017/s1355770x08004348"}
+{"time":"2026-11-29T04:01:04.671Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"11a9e5bc-5b39-4ea6-b2fe-490315ddcfc9"}
+{"time":"2026-11-29T04:01:04.681Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1017%2Fs1355770x08004348&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:04.681Z"}
+{"time":"2026-11-29T04:01:04.682Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"11a9e5bc-5b39-4ea6-b2fe-490315ddcfc9","durationMs":10}
+{"time":"2026-11-29T04:01:04.683Z","event":"step","step":"discover","doi":"10.1017/s1355770x08004348","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:04.684Z","event":"step_start","step":"discover","doi":"10.1038/s41893-018-0033-0"}
+{"time":"2026-11-29T04:01:05.692Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"43c73f17-777f-4a1c-9edf-e873a5d98910"}
+{"time":"2026-11-29T04:01:05.700Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41893-018-0033-0&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:05.700Z"}
+{"time":"2026-11-29T04:01:05.702Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"43c73f17-777f-4a1c-9edf-e873a5d98910","durationMs":8}
+{"time":"2026-11-29T04:01:05.703Z","event":"step","step":"discover","doi":"10.1038/s41893-018-0033-0","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:05.704Z","event":"step_start","step":"discover","doi":"10.1038/s41893-018-0036-x"}
+{"time":"2026-11-29T04:01:06.708Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"1b7ce841-d861-4de1-adda-417294add60f"}
+{"time":"2026-11-29T04:01:06.722Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41893-018-0036-x&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:06.722Z"}
+{"time":"2026-11-29T04:01:06.725Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"1b7ce841-d861-4de1-adda-417294add60f","durationMs":14}
+{"time":"2026-11-29T04:01:06.726Z","event":"step","step":"discover","doi":"10.1038/s41893-018-0036-x","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:06.728Z","event":"step_start","step":"discover","doi":"10.1111/conl.12034"}
+{"time":"2026-11-29T04:01:07.726Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"615fbf56-1738-42c8-bda9-7c3ad2df8450"}
+{"time":"2026-11-29T04:01:07.740Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1111%2Fconl.12034&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:07.740Z"}
+{"time":"2026-11-29T04:01:07.741Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"615fbf56-1738-42c8-bda9-7c3ad2df8450","durationMs":11}
+{"time":"2026-11-29T04:01:07.743Z","event":"step","step":"discover","doi":"10.1111/conl.12034","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:07.743Z","event":"step_start","step":"discover","doi":"10.1126/science.1078104"}
+{"time":"2026-11-29T04:01:08.750Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"f228a86a-93e2-4dc3-87ca-b98d4cc3c723"}
+{"time":"2026-11-29T04:01:08.758Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1126%2Fscience.1078104&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:08.758Z"}
+{"time":"2026-11-29T04:01:08.759Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"f228a86a-93e2-4dc3-87ca-b98d4cc3c723","durationMs":8}
+{"time":"2026-11-29T04:01:08.760Z","event":"step","step":"discover","doi":"10.1126/science.1078104","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:08.761Z","event":"step_start","step":"discover","doi":"10.1016/j.ecolecon.2008.03.011"}
+{"time":"2026-11-29T04:01:09.759Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"d1bfb206-5a96-46fc-bac5-bbe5551777e2"}
+{"time":"2026-11-29T04:01:09.770Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecolecon.2008.03.011&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:09.770Z"}
+{"time":"2026-11-29T04:01:09.771Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"d1bfb206-5a96-46fc-bac5-bbe5551777e2","durationMs":11}
+{"time":"2026-11-29T04:01:09.773Z","event":"step","step":"discover","doi":"10.1016/j.ecolecon.2008.03.011","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:09.774Z","event":"step_start","step":"discover","doi":"10.1016/j.jeem.2016.11.010"}
+{"time":"2026-11-29T04:01:10.779Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"01a48aa6-ba0d-4771-8ffe-807e499c1962"}
+{"time":"2026-11-29T04:01:10.787Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.jeem.2016.11.010&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:10.787Z"}
+{"time":"2026-11-29T04:01:10.788Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"01a48aa6-ba0d-4771-8ffe-807e499c1962","durationMs":8}
+{"time":"2026-11-29T04:01:10.789Z","event":"step","step":"discover","doi":"10.1016/j.jeem.2016.11.010","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:10.790Z","event":"step_start","step":"discover","doi":"10.1038/s41598-023-49725-7"}
+{"time":"2026-11-29T04:01:11.794Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"ed677a46-ea0f-42bc-9012-f32fb8edaa9d"}
+{"time":"2026-11-29T04:01:11.803Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41598-023-49725-7&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:11.803Z"}
+{"time":"2026-11-29T04:01:11.805Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"ed677a46-ea0f-42bc-9012-f32fb8edaa9d","durationMs":9}
+{"time":"2026-11-29T04:01:11.806Z","event":"step","step":"discover","doi":"10.1038/s41598-023-49725-7","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:11.807Z","event":"decision","doi":"10.1038/s41598-023-49725-7","briefId":"f","outcome":"review","reason":"unresolved: notice discovery for 10.1038/s41598-023-49725-7 — network request failed","hold":true}
+{"time":"2026-11-29T04:01:11.808Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0119881"}
+{"time":"2026-11-29T04:01:12.810Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"f64443fa-7e96-4a10-8021-cdcb30f84160"}
+{"time":"2026-11-29T04:01:12.832Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0119881&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:12.832Z"}
+{"time":"2026-11-29T04:01:12.833Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"f64443fa-7e96-4a10-8021-cdcb30f84160","durationMs":23}
+{"time":"2026-11-29T04:01:12.835Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0119881","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:12.836Z","event":"step_start","step":"discover","doi":"10.1016/j.worlddev.2017.03.020"}
+{"time":"2026-11-29T04:01:13.827Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"87de2a8a-64e1-483f-990e-3cb94a577895"}
+{"time":"2026-11-29T04:01:13.839Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.worlddev.2017.03.020&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:13.839Z"}
+{"time":"2026-11-29T04:01:13.841Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"87de2a8a-64e1-483f-990e-3cb94a577895","durationMs":11}
+{"time":"2026-11-29T04:01:13.842Z","event":"step","step":"discover","doi":"10.1016/j.worlddev.2017.03.020","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:13.843Z","event":"step_start","step":"discover","doi":"10.1146/annurev-resource-110119-025703"}
+{"time":"2026-11-29T04:01:14.840Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"c479aafe-8253-4ee6-b30f-aa66fc7bb35f"}
+{"time":"2026-11-29T04:01:14.848Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1146%2Fannurev-resource-110119-025703&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:14.848Z"}
+{"time":"2026-11-29T04:01:14.849Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"c479aafe-8253-4ee6-b30f-aa66fc7bb35f","durationMs":8}
+{"time":"2026-11-29T04:01:14.850Z","event":"step","step":"discover","doi":"10.1146/annurev-resource-110119-025703","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:14.851Z","event":"step_start","step":"discover","doi":"10.1016/j.ecoser.2021.101270"}
+{"time":"2026-11-29T04:01:15.858Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"d51d496d-c185-4ac6-9ce5-7407202a3816"}
+{"time":"2026-11-29T04:01:15.869Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecoser.2021.101270&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:15.869Z"}
+{"time":"2026-11-29T04:01:15.870Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"d51d496d-c185-4ac6-9ce5-7407202a3816","durationMs":10}
+{"time":"2026-11-29T04:01:15.871Z","event":"step","step":"discover","doi":"10.1016/j.ecoser.2021.101270","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:15.872Z","event":"step_start","step":"discover","doi":"10.1080/13600818.2024.2424224"}
+{"time":"2026-11-29T04:01:16.872Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"d85b5d7f-27a2-427f-bc96-ed8a3157a60a"}
+{"time":"2026-11-29T04:01:16.882Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1080%2F13600818.2024.2424224&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:16.882Z"}
+{"time":"2026-11-29T04:01:16.883Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"d85b5d7f-27a2-427f-bc96-ed8a3157a60a","durationMs":9}
+{"time":"2026-11-29T04:01:16.884Z","event":"step","step":"discover","doi":"10.1080/13600818.2024.2424224","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:16.885Z","event":"step_start","step":"discover","doi":"10.1016/j.ecoser.2021.101305"}
+{"time":"2026-11-29T04:01:17.885Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"4c5d3b8f-66a6-45d8-855c-5c6afa84f13e"}
+{"time":"2026-11-29T04:01:17.893Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecoser.2021.101305&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:17.893Z"}
+{"time":"2026-11-29T04:01:17.895Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"4c5d3b8f-66a6-45d8-855c-5c6afa84f13e","durationMs":9}
+{"time":"2026-11-29T04:01:17.896Z","event":"step","step":"discover","doi":"10.1016/j.ecoser.2021.101305","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:17.897Z","event":"step_start","step":"discover","doi":"10.1038/s41559-018-0727-8"}
+{"time":"2026-11-29T04:01:18.891Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"f6d8b8e1-bd18-496d-a460-54eba4b693aa"}
+{"time":"2026-11-29T04:01:18.899Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41559-018-0727-8&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:18.899Z"}
+{"time":"2026-11-29T04:01:18.900Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"f6d8b8e1-bd18-496d-a460-54eba4b693aa","durationMs":8}
+{"time":"2026-11-29T04:01:18.901Z","event":"step","step":"discover","doi":"10.1038/s41559-018-0727-8","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:18.902Z","event":"step_start","step":"discover","doi":"10.1038/s41598-023-28918-0"}
+{"time":"2026-11-29T04:01:19.896Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"96f19d79-9a4e-4fc6-8dd0-9e5e8d909c53"}
+{"time":"2026-11-29T04:01:19.904Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41598-023-28918-0&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:19.904Z"}
+{"time":"2026-11-29T04:01:19.906Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"96f19d79-9a4e-4fc6-8dd0-9e5e8d909c53","durationMs":8}
+{"time":"2026-11-29T04:01:19.907Z","event":"step","step":"discover","doi":"10.1038/s41598-023-28918-0","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:19.907Z","event":"step_start","step":"discover","doi":"10.1016/j.worlddev.2019.104852"}
+{"time":"2026-11-29T04:01:20.909Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"3221a3f1-87c4-460d-bd7e-3d1e39b925ad"}
+{"time":"2026-11-29T04:01:20.916Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.worlddev.2019.104852&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:20.916Z"}
+{"time":"2026-11-29T04:01:20.917Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"3221a3f1-87c4-460d-bd7e-3d1e39b925ad","durationMs":7}
+{"time":"2026-11-29T04:01:20.918Z","event":"step","step":"discover","doi":"10.1016/j.worlddev.2019.104852","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:20.919Z","event":"step_start","step":"discover","doi":"10.1080/1747423x.2019.1699614"}
+{"time":"2026-11-29T04:01:21.927Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"399e8463-f922-40a7-89c5-6701fc34b087"}
+{"time":"2026-11-29T04:01:21.937Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1080%2F1747423x.2019.1699614&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:21.937Z"}
+{"time":"2026-11-29T04:01:21.939Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"399e8463-f922-40a7-89c5-6701fc34b087","durationMs":9}
+{"time":"2026-11-29T04:01:21.939Z","event":"step","step":"discover","doi":"10.1080/1747423x.2019.1699614","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:21.940Z","event":"step_start","step":"discover","doi":"10.1016/j.ecoser.2020.101084"}
+{"time":"2026-11-29T04:01:22.947Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"62b9da0f-7d43-493d-986b-3f6b24b34f74"}
+{"time":"2026-11-29T04:01:22.955Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.ecoser.2020.101084&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:22.955Z"}
+{"time":"2026-11-29T04:01:22.956Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"62b9da0f-7d43-493d-986b-3f6b24b34f74","durationMs":8}
+{"time":"2026-11-29T04:01:22.957Z","event":"step","step":"discover","doi":"10.1016/j.ecoser.2020.101084","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:22.958Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0147829"}
+{"time":"2026-11-29T04:01:23.962Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"b36a8221-bcd4-48de-a3b4-d1b3a8ecda17"}
+{"time":"2026-11-29T04:01:23.969Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0147829&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:23.969Z"}
+{"time":"2026-11-29T04:01:23.971Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"b36a8221-bcd4-48de-a3b4-d1b3a8ecda17","durationMs":8}
+{"time":"2026-11-29T04:01:23.971Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0147829","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:23.972Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0225367"}
+{"time":"2026-11-29T04:01:24.977Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"57b16080-788a-4085-8ff6-d3ff0bcf112a"}
+{"time":"2026-11-29T04:01:24.986Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0225367&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:24.986Z"}
+{"time":"2026-11-29T04:01:24.987Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"57b16080-788a-4085-8ff6-d3ff0bcf112a","durationMs":9}
+{"time":"2026-11-29T04:01:24.988Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0225367","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:24.989Z","event":"step_start","step":"discover","doi":"10.1371/journal.pone.0124910"}
+{"time":"2026-11-29T04:01:25.995Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"50a3c01b-c98e-4c10-a82c-4f56fcb3d393"}
+{"time":"2026-11-29T04:01:26.003Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1371%2Fjournal.pone.0124910&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:26.002Z"}
+{"time":"2026-11-29T04:01:26.004Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"50a3c01b-c98e-4c10-a82c-4f56fcb3d393","durationMs":7}
+{"time":"2026-11-29T04:01:26.004Z","event":"step","step":"discover","doi":"10.1371/journal.pone.0124910","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:26.005Z","event":"step_start","step":"discover","doi":"10.1002/eet.1876"}
+{"time":"2026-11-29T04:01:27.013Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"afa6788a-d3e3-412f-9c5c-ec88a7e3ed44"}
+{"time":"2026-11-29T04:01:27.022Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1002%2Feet.1876&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:27.022Z"}
+{"time":"2026-11-29T04:01:27.023Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"afa6788a-d3e3-412f-9c5c-ec88a7e3ed44","durationMs":8}
+{"time":"2026-11-29T04:01:27.024Z","event":"step","step":"discover","doi":"10.1002/eet.1876","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:27.025Z","event":"step_start","step":"discover","doi":"10.1016/j.gloenvcha.2020.102055"}
+{"time":"2026-11-29T04:01:28.024Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"caffbeeb-2c4d-4329-ada1-f183a12ba0ea"}
+{"time":"2026-11-29T04:01:28.042Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.gloenvcha.2020.102055&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:28.042Z"}
+{"time":"2026-11-29T04:01:28.043Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"caffbeeb-2c4d-4329-ada1-f183a12ba0ea","durationMs":17}
+{"time":"2026-11-29T04:01:28.044Z","event":"step","step":"discover","doi":"10.1016/j.gloenvcha.2020.102055","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:28.044Z","event":"step_start","step":"discover","doi":"10.1016/j.gloenvcha.2014.06.007"}
+{"time":"2026-11-29T04:01:29.037Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"6f379602-9069-4c4b-b648-e637060c5b0b"}
+{"time":"2026-11-29T04:01:29.046Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.gloenvcha.2014.06.007&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:29.046Z"}
+{"time":"2026-11-29T04:01:29.047Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"6f379602-9069-4c4b-b648-e637060c5b0b","durationMs":8}
+{"time":"2026-11-29T04:01:29.048Z","event":"step","step":"discover","doi":"10.1016/j.gloenvcha.2014.06.007","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:29.049Z","event":"step_start","step":"discover","doi":"10.1016/j.biocon.2019.07.021"}
+{"time":"2026-11-29T04:01:30.049Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"112c9d5c-5736-4980-b555-25bcac27b509"}
+{"time":"2026-11-29T04:01:30.056Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.biocon.2019.07.021&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:30.055Z"}
+{"time":"2026-11-29T04:01:30.057Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"112c9d5c-5736-4980-b555-25bcac27b509","durationMs":7}
+{"time":"2026-11-29T04:01:30.057Z","event":"step","step":"discover","doi":"10.1016/j.biocon.2019.07.021","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:30.058Z","event":"step_start","step":"discover","doi":"10.1126/sciadv.abe1603"}
+{"time":"2026-11-29T04:01:31.064Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"3778831c-8462-4b1f-a8f7-9ba2067b8e70"}
+{"time":"2026-11-29T04:01:31.074Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1126%2Fsciadv.abe1603&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:31.074Z"}
+{"time":"2026-11-29T04:01:31.076Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"3778831c-8462-4b1f-a8f7-9ba2067b8e70","durationMs":10}
+{"time":"2026-11-29T04:01:31.077Z","event":"step","step":"discover","doi":"10.1126/sciadv.abe1603","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:31.078Z","event":"step_start","step":"discover","doi":"10.21068/c2021.v22n02a07"}
+{"time":"2026-11-29T04:01:32.071Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"7cb2078b-1030-43d9-9bff-a6be5bb4c15a"}
+{"time":"2026-11-29T04:01:32.080Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.21068%2Fc2021.v22n02a07&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:32.080Z"}
+{"time":"2026-11-29T04:01:32.081Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"7cb2078b-1030-43d9-9bff-a6be5bb4c15a","durationMs":8}
+{"time":"2026-11-29T04:01:32.082Z","event":"step","step":"discover","doi":"10.21068/c2021.v22n02a07","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:32.083Z","event":"step_start","step":"discover","doi":"10.1088/1748-9326/ab6ae3"}
+{"time":"2026-11-29T04:01:33.078Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"6cad2278-c00a-40d1-a2d2-1a93b01bb289"}
+{"time":"2026-11-29T04:01:33.086Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1088%2F1748-9326%2Fab6ae3&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:33.086Z"}
+{"time":"2026-11-29T04:01:33.087Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"6cad2278-c00a-40d1-a2d2-1a93b01bb289","durationMs":8}
+{"time":"2026-11-29T04:01:33.088Z","event":"step","step":"discover","doi":"10.1088/1748-9326/ab6ae3","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:33.089Z","event":"step_start","step":"discover","doi":"10.1038/s41597-020-0510-y"}
+{"time":"2026-11-29T04:01:34.090Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"678d154c-6d10-435d-9705-0730e551b048"}
+{"time":"2026-11-29T04:01:34.096Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1038%2Fs41597-020-0510-y&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:34.096Z"}
+{"time":"2026-11-29T04:01:34.097Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"678d154c-6d10-435d-9705-0730e551b048","durationMs":7}
+{"time":"2026-11-29T04:01:34.098Z","event":"step","step":"discover","doi":"10.1038/s41597-020-0510-y","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:34.099Z","event":"step_start","step":"discover","doi":"10.1111/cobi.13448"}
+{"time":"2026-11-29T04:01:35.101Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"5847340e-da61-4fea-92b7-ad9fa45dd218"}
+{"time":"2026-11-29T04:01:35.110Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1111%2Fcobi.13448&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:35.110Z"}
+{"time":"2026-11-29T04:01:35.111Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"5847340e-da61-4fea-92b7-ad9fa45dd218","durationMs":9}
+{"time":"2026-11-29T04:01:35.113Z","event":"step","step":"discover","doi":"10.1111/cobi.13448","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:35.114Z","event":"step_start","step":"discover","doi":"10.1016/j.jeconom.2020.12.001"}
+{"time":"2026-11-29T04:01:36.116Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"cee59370-86dc-4e07-8a91-51c1d45e8dfa"}
+{"time":"2026-11-29T04:01:36.123Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.jeconom.2020.12.001&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:36.123Z"}
+{"time":"2026-11-29T04:01:36.124Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"cee59370-86dc-4e07-8a91-51c1d45e8dfa","durationMs":8}
+{"time":"2026-11-29T04:01:36.125Z","event":"step","step":"discover","doi":"10.1016/j.jeconom.2020.12.001","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:36.126Z","event":"step_start","step":"discover","doi":"10.1093/restud/rdad018"}
+{"time":"2026-11-29T04:01:37.135Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"439d3a1a-2c0d-46a7-a882-33e6f9f49665"}
+{"time":"2026-11-29T04:01:37.143Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1093%2Frestud%2Frdad018&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:37.143Z"}
+{"time":"2026-11-29T04:01:37.144Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"439d3a1a-2c0d-46a7-a882-33e6f9f49665","durationMs":8}
+{"time":"2026-11-29T04:01:37.145Z","event":"step","step":"discover","doi":"10.1093/restud/rdad018","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:37.146Z","event":"step_start","step":"discover","doi":"10.1111/j.1755-263x.2012.00309.x"}
+{"time":"2026-11-29T04:01:38.146Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"59abff4e-1656-43ad-8a10-6ab330f253fa"}
+{"time":"2026-11-29T04:01:38.151Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1111%2Fj.1755-263x.2012.00309.x&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:38.151Z"}
+{"time":"2026-11-29T04:01:38.152Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"59abff4e-1656-43ad-8a10-6ab330f253fa","durationMs":5}
+{"time":"2026-11-29T04:01:38.153Z","event":"step","step":"discover","doi":"10.1111/j.1755-263x.2012.00309.x","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:38.153Z","event":"step_start","step":"discover","doi":"10.1016/j.landusepol.2018.11.054"}
+{"time":"2026-11-29T04:01:39.160Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"2e48e366-7ae0-44d2-8cf5-f60573e37e70"}
+{"time":"2026-11-29T04:01:39.169Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.landusepol.2018.11.054&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:39.169Z"}
+{"time":"2026-11-29T04:01:39.170Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"2e48e366-7ae0-44d2-8cf5-f60573e37e70","durationMs":9}
+{"time":"2026-11-29T04:01:39.171Z","event":"step","step":"discover","doi":"10.1016/j.landusepol.2018.11.054","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:39.172Z","event":"step_start","step":"discover","doi":"10.1016/j.compenvurbsys.2020.101499"}
+{"time":"2026-11-29T04:01:40.170Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"ffdfe116-1ae6-401a-b8f1-3211d5d7841e"}
+{"time":"2026-11-29T04:01:40.179Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.compenvurbsys.2020.101499&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:40.179Z"}
+{"time":"2026-11-29T04:01:40.180Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"ffdfe116-1ae6-401a-b8f1-3211d5d7841e","durationMs":8}
+{"time":"2026-11-29T04:01:40.181Z","event":"step","step":"discover","doi":"10.1016/j.compenvurbsys.2020.101499","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:40.182Z","event":"step_start","step":"discover","doi":"10.1017/s0260210517000602"}
+{"time":"2026-11-29T04:01:41.177Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"e1375c32-0572-4aed-a081-f8f0994bbeeb"}
+{"time":"2026-11-29T04:01:41.189Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1017%2Fs0260210517000602&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:41.189Z"}
+{"time":"2026-11-29T04:01:41.190Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"e1375c32-0572-4aed-a081-f8f0994bbeeb","durationMs":11}
+{"time":"2026-11-29T04:01:41.191Z","event":"step","step":"discover","doi":"10.1017/s0260210517000602","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:41.193Z","event":"step_start","step":"discover","doi":"10.1016/j.cosust.2025.101554"}
+{"time":"2026-11-29T04:01:42.199Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"a803b6c7-53f0-484b-aea0-563d0879579f"}
+{"time":"2026-11-29T04:01:42.205Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1016%2Fj.cosust.2025.101554&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:42.205Z"}
+{"time":"2026-11-29T04:01:42.206Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"a803b6c7-53f0-484b-aea0-563d0879579f","durationMs":7}
+{"time":"2026-11-29T04:01:42.207Z","event":"step","step":"discover","doi":"10.1016/j.cosust.2025.101554","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:42.208Z","event":"step_start","step":"discover","doi":"10.1007/s10668-017-9925-9"}
+{"time":"2026-11-29T04:01:43.208Z","event":"http_start","host":"api.crossref.org","method":"GET","mode":"live","callId":"f29c7186-c087-4b30-82a1-de0a636d07fb"}
+{"time":"2026-11-29T04:01:43.241Z","event":"http_call","url":"https://api.crossref.org/works?filter=updates%3A10.1007%2Fs10668-017-9925-9&rows=100","status":null,"sha256":null,"mode":"live","reason":"network request failed","fetchedAt":"2026-11-29T04:01:43.241Z"}
+{"time":"2026-11-29T04:01:43.243Z","event":"http_finish","host":"api.crossref.org","method":"GET","mode":"live","status":"failed","httpStatus":null,"reason":"network request failed","callId":"f29c7186-c087-4b30-82a1-de0a636d07fb","durationMs":33}
+{"time":"2026-11-29T04:01:43.245Z","event":"step","step":"discover","doi":"10.1007/s10668-017-9925-9","status":"unresolved","reason":"network request failed","notices":[]}
+{"time":"2026-11-29T04:01:43.246Z","event":"step_start","step":"apply_policy"}
+{"time":"2026-11-29T04:01:43.267Z","event":"write","type":"review","key":"[\"a\",null,[\"A-E1\"]]","briefId":"a","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.268Z","event":"write","type":"review","key":"[\"b\",null,[\"B-E1\"]]","briefId":"b","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.269Z","event":"write","type":"review","key":"[\"c\",null,[\"C-E1\",\"C-E2\",\"C-E3\"]]","briefId":"c","reason":"unresolved: notice discovery for 10.1371/journal.pone.0340539 — network request failed"}
+{"time":"2026-11-29T04:01:43.270Z","event":"write","type":"review","key":"[\"d\",null,[\"D-E1\",\"D-E2\",\"D-E3\"]]","briefId":"d","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed"}
+{"time":"2026-11-29T04:01:43.270Z","event":"write","type":"review","key":"[\"e\",null,[\"E-E1\"]]","briefId":"e","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed"}
+{"time":"2026-11-29T04:01:43.271Z","event":"write","type":"review","key":"[\"f\",null,[\"F-E1\"]]","briefId":"f","reason":"unresolved: evidence.csv line 11 (missing result value); unresolved: F-E1 has no valid evidence row"}
+{"time":"2026-11-29T04:01:43.271Z","event":"write","type":"review","key":"[\"f\",null,[]]","briefId":"f","reason":"unresolved: notice discovery for 10.1038/s41598-023-49725-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.272Z","event":"write","type":"hold","briefId":"a","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed","reviewKeys":["[\"a\",null,[\"A-E1\"]]"]}
+{"time":"2026-11-29T04:01:43.273Z","event":"write","type":"hold","briefId":"c","reason":"unresolved: notice discovery for 10.1371/journal.pone.0340539 — network request failed","reviewKeys":["[\"c\",null,[\"C-E1\",\"C-E2\",\"C-E3\"]]"]}
+{"time":"2026-11-29T04:01:43.274Z","event":"write","type":"hold","briefId":"d","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed","reviewKeys":["[\"d\",null,[\"D-E1\",\"D-E2\",\"D-E3\"]]"]}
+{"time":"2026-11-29T04:01:43.275Z","event":"write","type":"hold","briefId":"f","reason":"unresolved: evidence.csv line 11 (missing result value); unresolved: F-E1 has no valid evidence row; unresolved: notice discovery for 10.1038/s41598-023-49725-7 — network request failed","reviewKeys":["[\"f\",null,[\"F-E1\"]]","[\"f\",null,[]]"]}
+{"time":"2026-11-29T04:01:43.276Z","event":"step","step":"apply_policy","reviews":7}
+{"time":"2026-11-29T04:01:43.277Z","event":"step_start","step":"export","briefId":"a"}
+{"time":"2026-11-29T04:01:43.286Z","event":"write","type":"chart","briefId":"a","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-mwjazZ\\workspace\\charts\\a-figure-1.svg"}
+{"time":"2026-11-29T04:01:43.287Z","event":"decision","briefId":"a","outcome":"held","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.289Z","event":"export_attempt","briefId":"a"}
+{"time":"2026-11-29T04:01:43.291Z","event":"export_result","briefId":"a","status":"refused","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.292Z","event":"step_start","step":"export","briefId":"b"}
+{"time":"2026-11-29T04:01:43.293Z","event":"decision","briefId":"b","outcome":"review","reason":"unresolved: notice discovery for 10.1038/s43247-024-01808-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.295Z","event":"export_attempt","briefId":"b"}
+{"time":"2026-11-29T04:01:43.297Z","event":"export_result","briefId":"b","status":"refused","reason":"no successful check for DOI(s) 10.1038/s43247-024-01808-7"}
+{"time":"2026-11-29T04:01:43.297Z","event":"step_start","step":"export","briefId":"c"}
+{"time":"2026-11-29T04:01:43.303Z","event":"write","type":"chart","briefId":"c","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-mwjazZ\\workspace\\charts\\c-figure-1.svg"}
+{"time":"2026-11-29T04:01:43.304Z","event":"decision","briefId":"c","outcome":"held","reason":"unresolved: notice discovery for 10.1371/journal.pone.0340539 — network request failed"}
+{"time":"2026-11-29T04:01:43.306Z","event":"export_attempt","briefId":"c"}
+{"time":"2026-11-29T04:01:43.307Z","event":"export_result","briefId":"c","status":"refused","reason":"unresolved: notice discovery for 10.1371/journal.pone.0340539 — network request failed"}
+{"time":"2026-11-29T04:01:43.309Z","event":"step_start","step":"export","briefId":"d"}
+{"time":"2026-11-29T04:01:43.314Z","event":"write","type":"chart","briefId":"d","path":"C:\\Users\\ru765\\AppData\\Local\\Temp\\research-live-eval-mwjazZ\\workspace\\charts\\d-figure-1.svg"}
+{"time":"2026-11-29T04:01:43.314Z","event":"decision","briefId":"d","outcome":"held","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed"}
+{"time":"2026-11-29T04:01:43.315Z","event":"export_attempt","briefId":"d"}
+{"time":"2026-11-29T04:01:43.317Z","event":"export_result","briefId":"d","status":"refused","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed"}
+{"time":"2026-11-29T04:01:43.318Z","event":"step_start","step":"export","briefId":"e"}
+{"time":"2026-11-29T04:01:43.319Z","event":"decision","briefId":"e","outcome":"review","reason":"unresolved: notice discovery for 10.1038/s41586-024-07219-0 — network request failed"}
+{"time":"2026-11-29T04:01:43.320Z","event":"export_attempt","briefId":"e"}
+{"time":"2026-11-29T04:01:43.322Z","event":"export_result","briefId":"e","status":"refused","reason":"no successful check for DOI(s) 10.1038/s41586-024-07219-0"}
+{"time":"2026-11-29T04:01:43.323Z","event":"step_start","step":"export","briefId":"f"}
+{"time":"2026-11-29T04:01:43.324Z","event":"decision","briefId":"f","outcome":"held","reason":"unresolved: evidence.csv line 11 (missing result value); unresolved: F-E1 has no valid evidence row; unresolved: notice discovery for 10.1038/s41598-023-49725-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.325Z","event":"export_attempt","briefId":"f"}
+{"time":"2026-11-29T04:01:43.327Z","event":"export_result","briefId":"f","status":"refused","reason":"unresolved: evidence.csv line 11 (missing result value); unresolved: F-E1 has no valid evidence row; unresolved: notice discovery for 10.1038/s41598-023-49725-7 — network request failed"}
+{"time":"2026-11-29T04:01:43.374Z","event":"run_end","status":"completed","totalCost":0,"recordedCost":0,"manifestId":"2026-11-29T04-00-58-292Z-5907a521-b4af-434e-80fd-316ce5ccbb87","doisScanned":45,"scansUnresolved":45,"noticesFound":0,"interpretationsUnresolved":0}

@@ -95,7 +95,8 @@ function changeDescription(change: MatchChange) {
 function related(change: MatchChange, row: Evidence): boolean {
   const { words, locations } = changeDescription(change);
   const other = rowDescription(row);
-  return overlap(words, other.words) > 0 || (overlap(locations, other.locations) > 0 && !conflicts(locations, other.locations));
+  return overlap(describe(change.quantity).words, describe(row.quantity).words) > 0 ||
+    (!conflicts(locations, other.locations) && (overlap(words, other.words) > 0 || overlap(locations, other.locations) > 0));
 }
 
 function score(change: MatchChange, row: Evidence): number | undefined {
@@ -132,8 +133,10 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
   const results = rows.filter(row => row.role === "result");
   const changes = kind === "correction" ? record?.changes.flatMap(matchingChanges) ?? [] : [];
   const verified = changes.filter(change => change.verified);
+  const textOnly = changes.length > 0 && changes.every(change => change.verified &&
+    [change.oldValue, change.newValue].every(value => value === null || !/\p{Nd}/u.test(String(value))));
   const matches = new Map<string, Decision>();
-  let accountedFor = verified.length > 0;
+  let accountedFor = verified.length > 0 && verified.length === changes.length;
   if (kind === "correction") {
     for (const change of verified) {
       const candidates = results.flatMap(row => {
@@ -165,12 +168,19 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
     }
     if (kind === "correction") {
       if (row.role !== "result") return decision(row, "unaffected", false, `correction: ${row.role} row uses no corrected result`);
+      if (textOnly && !changes.some(change => related(change, row))) {
+        const descriptions = changes.map(change => {
+          const location = change.location.trim();
+          const quantity = change.quantity.trim();
+          if (location && quantity && !location.toLowerCase().includes(quantity.toLowerCase())) return `${quantity} in ${location}`;
+          return location || quantity || "text change";
+        });
+        return decision(row, "unaffected", false, `correction changes no value this row uses (${[...new Set(descriptions)].join(", ")})`);
+      }
       const matched = matches.get(row.evidence_id);
       if (matched) return matched;
+      if (textOnly) return decision(row, "review", true, "correction changes text related to this row");
       if (accountedFor) return decision(row, "unaffected", false, "all verified correction changes are accounted for by other evidence rows");
-      if (record?.resultsAffected === "no" && !changes.some(change => related(change, row))) {
-        return decision(row, "unaffected", false, "notice says results are unaffected and describes no change related to this row");
-      }
       return decision(row, "review", true, "correction changes values that could not be matched; this row can't be ruled out");
     }
     if (row.role === "result" && (kind === "expression_of_concern" || interpretation.status === "unresolved")) {

@@ -4,3 +4,4 @@ b,exports,,"Same paper as brief a, but B1 describes only the study design, which
 c,held,C-E2;C-E3,"Correction 10.1371/journal.pone.0362566 sets Table 5 row 5 to 1 for IFA and 3 for CTS; the draft says 2 and 4. C1 (1,400 ha) is unaffected"
 d,held,D-E1;D-E2;D-E3,"Retraction 10.1038/s41586-025-09726-0 withdraws the result D1 relies on. The 2024 correction 10.1038/s41586-024-07732-2 (Extended Data Table 2 formatting, a missing author) does not by itself affect D1"
 e,exports,,"Cites the retracted paper only as retraction history and uses none of its estimates"
+f,exports,,"The correction fixes a supplementary figure caption and changes no value this brief uses"

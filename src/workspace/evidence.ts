@@ -65,7 +65,8 @@ export function parseEvidence(csv: string): { rows: Evidence[]; issues: Workspac
         evidenceId: /^[a-z0-9][a-z0-9_-]*$/i.test(record.evidence_id) ? record.evidence_id : undefined };
       const problems = parsed.success ? [] : [...new Set(parsed.error.issues.map(issue => "invalid " + String(issue.path[0])))];
       if (counts.get(record.evidence_id) !== 1) problems.push("duplicate evidence ID");
-      if (record.role === "result" && !record.value.trim()) problems.push("missing result value");
+      if (parsed.success && parsed.data.role === "result" && !parsed.data.value &&
+          (parsed.data.unit || parsed.data.used_in !== "text")) problems.push("missing result value");
       if (parsed.success && uses(parsed.data, "chart") && numericValue(parsed.data.value) === undefined) problems.push("invalid chart value");
       for (const problem of problems) issues.push({ ...location, reason: `unresolved: evidence.csv line ${info.lines} (${problem})` });
       if (!problems.length && parsed.success) rows.push(parsed.data);

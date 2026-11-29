@@ -1,0 +1,36 @@
+{
+  "provider": "google",
+  "model": "gemini-3.5-flash-lite",
+  "recordedAt": "2026-11-29T04:27:18.484Z",
+  "responseId": "p6kLa4mXCdLe28oP_Z_M2Ag",
+  "object": {
+    "kind": "retraction",
+    "resultsAffected": "yes",
+    "changes": [
+      {
+        "location": "estimates for climate damages by mid-century uncertainty range",
+        "quantity": "uncertainty range",
+        "scenario": "climate damages by mid-century",
+        "unit": "percentage",
+        "oldValue": "11-29%",
+        "newValue": "6-31%",
+        "quote": "These changes led to discrepancies in the estimates for climate damages by mid-century, with an increased uncertainty range (from 11–29% to 6–31%) and a lower probability of damages diverging across emission scenarios by 2050 (from 99% to 90%)."
+      },
+      {
+        "location": "probability of damages diverging across emission scenarios by 2050",
+        "quantity": "probability",
+        "scenario": "damages diverging across emission scenarios by 2050",
+        "unit": "percentage",
+        "oldValue": "99%",
+        "newValue": "90%",
+        "quote": "These changes led to discrepancies in the estimates for climate damages by mid-century, with an increased uncertainty range (from 11–29% to 6–31%) and a lower probability of damages diverging across emission scenarios by 2050 (from 99% to 90%)."
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 717,
+    "outputTokens": 330,
+    "totalTokens": 1047
+  },
+  "costUsd": 0.0002037
+}

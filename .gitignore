@@ -158,7 +158,12 @@ vite.config.ts.timestamp-*
 /state/
 /staging/
 /exports/
-/traces/
+/traces/*
+# Live runs linked from EVALUATION.md.
+!/traces/2026-11-29T04-00-58-292Z-5907a521-b4af-434e-80fd-316ce5ccbb87.jsonl
+!/traces/2026-11-29T04-03-19-919Z-771a6d0b-8ec6-418d-bfbd-76d1d4230668.jsonl
+!/traces/2026-11-29T04-07-26-507Z-a10535e0-21ea-4866-b9d1-ecbcb9f52fe9.jsonl
+!/traces/2026-11-29T04-10-37-372Z-b8f54e55-b1af-4d39-9031-8b38f563d818.jsonl
 /workspace/charts/
 /tests/trap-pack/traces/
 .nx/migrate-runs

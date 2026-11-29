@@ -7,7 +7,7 @@ import type { Log } from "../trace/index.js";
 import { numericValue, parseEvidence, serializeEvidence, uses, type Evidence } from "../workspace/evidence.js";
 import { atomicWrite } from "../workspace/files.js";
 import { citationKeys, parseBrief, type Brief } from "../workspace/index.js";
-import { valueMatches } from "./interpret.js";
+import { valueMatches } from "./changes.js";
 import { overlap, tokens, type Decision } from "./match.js";
 import type { StagedFiles } from "./revision.js";
 

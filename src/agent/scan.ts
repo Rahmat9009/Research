@@ -80,7 +80,7 @@ export async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpr
       signal.throwIfAborted();
       return undefined;
     }));
-    interpretation = title ? await interpreter.interpret({ text: source.text, noticeType: type, doi: entry.doi, title })
+    interpretation = title ? await interpreter.interpret({ text: source.text, noticeType: type, doi: entry.doi, noticeDoi: doi, title })
       : { status: "unresolved", reason: "unresolved: original work title is unavailable" };
   } else {
     interpretation = { status: "unresolved", reason: "unresolved: " + (source.status === "text found" ? source.verification
@@ -122,7 +122,7 @@ export async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpr
       await log("decision", { doi: entry.doi, noticeDoi: doi, briefId: brief.id, outcome: "review", hold, reason });
     }
     plan.reviews.push(makeReview(brief, { noticeDoi: doi, originalDoi: entry.doi, kind: type, decisions: reviewed, reason, hold,
-      unresolvedItems: issues, verifiedQuote: retractionQuote }));
+      unresolvedItems: issues, verifiedQuote: retractionQuote, interpretation: interpretation.record }));
     if (type === "correction") plan.repairs.push(...reviewed.filter(decision => decision.outcome === "affected"));
   }
   return interpretation.status === "interpreted" ? { ...check, checkedAt: observedAt } : check;

@@ -7,10 +7,12 @@ export function noticeLink(doi: string): string {
 }
 
 export function makeReview(brief: Brief, { noticeDoi = null, originalDoi, kind, decisions = [], reason, hold, unresolvedItems = [],
-  verifiedQuote = null, evidenceIds = [] }: { noticeDoi?: string | null; originalDoi?: string; kind: string; decisions?: Decision[];
-    reason: string; hold: boolean; unresolvedItems?: string[]; verifiedQuote?: string | null; evidenceIds?: string[] }): Review {
+  verifiedQuote = null, evidenceIds = [], interpretation }: { noticeDoi?: string | null; originalDoi?: string; kind: string;
+    decisions?: Decision[]; reason: string; hold: boolean; unresolvedItems?: string[]; verifiedQuote?: string | null;
+    evidenceIds?: string[]; interpretation?: Review["interpretation"] }): Review {
   return {
     briefId: brief.id, kind, noticeDoi, ...(originalDoi ? { originalDoi } : {}), link: noticeDoi ? noticeLink(noticeDoi) : null,
+    ...(interpretation ? { interpretation } : {}),
     evidenceIds: [...new Set([...evidenceIds, ...decisions.map(({ row }) => row.evidence_id)])].sort(),
     reason, hold, verifiedQuote: verifiedQuote ?? decisions.find(({ change }) => change?.verified)?.change?.quote ?? null,
     values: decisions.map(({ row, change, outcome }) => ({ evidenceId: row.evidence_id, unit: row.unit, scenario: row.scenario,

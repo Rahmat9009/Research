@@ -2,6 +2,7 @@ import { mkdir, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { verifiedChangeRecordSchema } from "../agent/changes.js";
 import { checkStop } from "../agent/stop.js";
 import { doiPattern, idPattern } from "../workspace/evidence.js";
 import { atomicWrite, missing } from "../workspace/files.js";
@@ -15,6 +16,7 @@ const editSchema = z.object({
 const reviewSchema = z.object({
   briefId: z.string().regex(idPattern), noticeDoi: z.string().nullable(), link: z.string().nullable(),
   originalDoi: z.string().optional(),
+  interpretation: verifiedChangeRecordSchema.optional(),
   evidenceIds: z.array(z.string()), kind: z.string(), reason: z.string(), hold: z.boolean(),
   values: z.array(z.object({ evidenceId: z.string(), original: z.string(), proposed: z.union([z.number(), z.string()]).nullable(),
     verifiedQuote: z.string().nullable(), unit: z.string().optional(), scenario: z.string().optional() })),

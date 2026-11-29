@@ -19,7 +19,11 @@ function response(content = JSON.stringify(object), usage: { prompt_tokens: numb
 test("records successful provider metadata and replays recorded cost without spending", async t => {
   const signal = new AbortController().signal;
   let providerResult = object;
-  const fetch = t.mock.method(globalThis, "fetch", async () => response(JSON.stringify(providerResult)));
+  const fetch = t.mock.method(globalThis, "fetch", async (request: Request) => {
+    const body = await request.json() as { temperature?: number };
+    assert.equal(body.temperature, 0);
+    return response(JSON.stringify(providerResult));
+  });
   const content = new Map<string, string>();
   const archive: RecordingArchive = {
     async read(path) { assert.ok(content.has(path)); return content.get(path)!; },
@@ -89,7 +93,11 @@ const otherProviders = [
 
 for (const { provider, model, key, body, inputTokens, outputTokens, responseId } of otherProviders) {
   test(`${provider} records the token counts and response ID from its provider payload`, async t => {
-    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(body));
+    const fetch = t.mock.method(globalThis, "fetch", async (request: Request) => {
+      const payload = await request.json() as { temperature?: number; generationConfig?: { temperature?: number } };
+      assert.equal(provider === "google" ? payload.generationConfig?.temperature : payload.temperature, 0);
+      return Response.json(body);
+    });
     const write = t.mock.fn(async (_path: string, _content: string) => {});
     const interpreter = new Interpreter("in-memory", "live", new AbortController().signal, async () => {},
       { ...credentials, MODEL_PROVIDER: provider, MODEL_NAME: model, [key]: credentials.OPENAI_API_KEY },

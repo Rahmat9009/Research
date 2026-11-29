@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { approveRevision } from "../src/agent/approve.js";
-import { verifyChanges, type ChangeRecord } from "../src/agent/interpret.js";
+import { verifyChanges, type ChangeRecord } from "../src/agent/changes.js";
 import { matchNotice, selectNotice } from "../src/agent/match.js";
 import { runAgent } from "../src/agent/run.js";
 import { stageRepair } from "../src/agent/stage.js";
@@ -30,8 +30,10 @@ process.env.CROSSREF_MAILTO = "";
 process.env.KEENABLE_API_KEY = "";
 const original = "10.1038/s41586-024-07219-0";
 const retraction = { doi: "10.1038/s41586-025-09726-0", type: "retraction", sources: ["publisher"], date: "2025-12-03" };
+const cohortPaper = "10.1371/journal.pone.0340539";
+const cohortNotice = "10.1371/journal.pone.0362566";
 
-async function fixture(t: TestContext, focused?: "damages" | "warming"): Promise<string> {
+async function fixture(t: TestContext, focused?: "damages" | "warming" | "cohorts"): Promise<string> {
   const temp = await realpath(tmpdir());
   const prefix = "research-agent-test-";
   const root = await mkdtemp(join(temp, prefix));
@@ -43,8 +45,8 @@ async function fixture(t: TestContext, focused?: "damages" | "warming"): Promise
   });
   await mkdir(join(root, "workspace"));
   if (focused) {
-    const focusDoi = focused === "warming" ? "10.1038/s43247-024-01808-7" : original;
-    const briefPattern = focused === "warming" ? /^[ab]-/ : /^[de]-/;
+    const focusDoi = focused === "cohorts" ? cohortPaper : focused === "warming" ? "10.1038/s43247-024-01808-7" : original;
+    const briefPattern = focused === "cohorts" ? /^c-/ : focused === "warming" ? /^[ab]-/ : /^[de]-/;
     await mkdir(join(root, "workspace", "briefs"));
     const workspace = join(repo, "workspace");
     for (const name of await readdir(join(workspace, "briefs"))) {
@@ -274,7 +276,10 @@ test("the frozen run replays the decisions, interpretations, attempts and prompt
   const replayTrace = parseTrace(await readFile(result.tracePath, "utf8"));
   assert.equal(result.manifestId, manifest.id);
   assert.equal(fetch.mock.callCount(), 0);
-  assert.deepEqual(comparableTrace(replayTrace), comparableTrace(liveTrace));
+  // The older trace used an underspecified reason for rows excluded after a complete match.
+  const expected = comparableTrace(liveTrace).map(entry => entry.reason === "no verified correction matches this row"
+    ? { ...entry, reason: "all verified correction changes are accounted for by other evidence rows" } : entry);
+  assert.deepEqual(comparableTrace(replayTrace), expected);
 });
 
 test("the frozen run reproduces the expected holds, exports, notices and warming repair", async t => {
@@ -592,6 +597,98 @@ test("verified changes stage the corrected values across the brief, evidence and
   }
 });
 
+async function runCohortCorrection(t: TestContext, root: string, record: ChangeRecord, noticeText: string) {
+  t.mock.method(globalThis, "fetch", async (input: URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname === "api.crossref.org") {
+      assert.equal(url.searchParams.get("filter"), `updates:${cohortPaper}`);
+      return Response.json({ message: { items: [{ DOI: cohortNotice, "update-to": [{ DOI: cohortPaper, type: "correction" }] }] } });
+    }
+    if (url.hostname === "api.openai.com") {
+      return Response.json({ id: "cohort-correction", model: "gpt-4.1-mini", created: 1,
+        choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(record) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 } });
+    }
+    assert.equal(url.hostname, "www.ebi.ac.uk");
+    if (url.pathname.endsWith("/search")) return Response.json({ resultList: { result: [{ doi: cohortNotice, inEPMC: "Y", pmcid: "PMC123" }] } });
+    return new Response(`<article><body><p>Correction to ${cohortPaper}. ${noticeText}</p></body></article>`);
+  });
+  const env = { MODEL_PROVIDER: "openai", MODEL_NAME: "gpt-4.1-mini", OPENAI_API_KEY: "fixture-model-credential",
+    MODEL_PRICE_INPUT_PER_MTOK: "1", MODEL_PRICE_OUTPUT_PER_MTOK: "2" };
+  const result = await runAgent({ root, mode: "live", signal, env, archive: memoryArchive(), trigger: "schedule" });
+  assert.equal(result.error, undefined);
+  assert.equal(result.interpretationsUnresolved, 0);
+  assert.equal(result.summaries.find(summary => summary.briefId === "c")?.decision, "held");
+  assert.equal(result.summaries.find(summary => summary.briefId === "c")?.export.status, "refused");
+  await assert.rejects(readFile(join(root, "exports", "c.html")), { code: "ENOENT" });
+  const trace = parseTrace(await readFile(result.tracePath, "utf8"));
+  const interpretation = trace.find(entry => entry.event === "notice_interpretation" && entry.doi === cohortPaper);
+  assert.equal(interpretation.noticeDoi, cohortNotice);
+  assert.deepEqual(interpretation.record, { ...record, changes: verifyChanges(record, noticeText) });
+  return trace;
+}
+
+test("a live notice with one grouped cohort change holds C and stages both corrected counts", async t => {
+  const root = await fixture(t, "cohorts");
+  const quote = "The corrected counts are 1 for IFA and 3 for CTS.";
+  const record: ChangeRecord = { kind: "correction", resultsAffected: "unclear", changes: [{
+    location: "Fifth row of Table 5", quantity: "Matched programme estimates",
+    scenario: "Number of cohorts for IFA and CTS", unit: "count", oldValue: null, newValue: "1 and 3", quote,
+  }] };
+  const trace = await runCohortCorrection(t, root, record, quote);
+  const decisions = trace.filter(entry => entry.event === "decision" && entry.briefId === "c" && entry.evidenceId);
+  assert.deepEqual(decisions.map(({ evidenceId, outcome }) => [evidenceId, outcome]), [
+    ["C-E1", "unaffected"], ["C-E2", "affected"], ["C-E3", "affected"],
+  ]);
+  const staged = join(root, "staging", "c");
+  const evidence = parseEvidence(await readFile(join(staged, "evidence.csv"), "utf8"));
+  assert.deepEqual(evidence.rows.map(row => [row.evidence_id, row.value]), [["C-E1", "1400"], ["C-E2", "1"], ["C-E3", "3"]]);
+  const brief = await readFile(join(staged, "brief.md"), "utf8");
+  assert.match(brief, /cohorts, IFA .*\| 1 \|/);
+  assert.match(brief, /cohorts, CTS .*\| 3 \|/);
+  const store = await loadStore(root, signal);
+  assert.equal(store.reviews[store.holds.c.reviewKeys[0]].agreement, "agrees");
+  const review = await readFile(join(root, "exports", "review", "c.html"), "utf8");
+  assert.match(review, /Changes reported by the model/);
+  assert.match(review, /<td>1 and 3<\/td>/);
+  assert.match(review, /quote and values appear in notice text/);
+
+  const { rows } = (await loadWorkspace(root, signal)).dois.get(cohortPaper)!;
+  for (const [location, newValue] of [["Table 5, 5th row", "1 for IFA and 3 for CTS"],
+    ["5th row of Table 5", "1 (IFA), 3 (CTS)"]] as const) {
+    const variant = { ...record, changes: [{ ...record.changes[0], location, newValue }] };
+    const verified = { ...variant, changes: verifyChanges(variant, quote) };
+    const decisions = matchNotice({ doi: cohortNotice, type: "correction", sources: ["publisher"] },
+      { status: "interpreted", record: verified }, rows);
+    assert.deepEqual(decisions.filter(decision => decision.hold).map(({ row, change }) => [row.evidence_id, change?.newValue]),
+      [["C-E2", 1], ["C-E3", 3]]);
+  }
+});
+
+test("a live verified correction without a match holds every result row and removes the stale export", async t => {
+  const root = await fixture(t, "cohorts");
+  await mkdir(join(root, "exports"));
+  await writeFile(join(root, "exports", "c.html"), "Prior export");
+  const quote = "The validation interval in the supplemental table is 100 days instead of 99.";
+  const record: ChangeRecord = { kind: "correction", resultsAffected: "yes", changes: [
+    { location: "Table 12, 8th row", quantity: "Validation interval", scenario: "Pilot", unit: "days",
+      oldValue: 99, newValue: 100, quote },
+    { location: "Appendix", quantity: "Other interval", scenario: "", unit: "minutes",
+      oldValue: null, newValue: 11, quote: "<em>Unverified quotation</em>" },
+  ] };
+  const trace = await runCohortCorrection(t, root, record, quote);
+  const decisions = trace.filter(entry => entry.event === "decision" && entry.briefId === "c" && entry.evidenceId);
+  assert.equal(decisions.length, 3);
+  assert.ok(decisions.every(decision => decision.outcome === "review" && decision.hold &&
+    decision.reason === "correction changes values that could not be matched; this row can't be ruled out"));
+  const store = await loadStore(root, signal);
+  assert.deepEqual(store.reviews[store.holds.c.reviewKeys[0]].stagedPaths, []);
+  const review = await readFile(join(root, "exports", "review", "c.html"), "utf8");
+  assert.match(review, /&lt;em&gt;Unverified quotation&lt;\/em&gt;/);
+  assert.doesNotMatch(review, /<em>Unverified quotation/);
+  assert.match(review, /<strong>Unverified<\/strong><br>quote missing from notice text/);
+});
+
 test("the 2024 correction alone leaves D evidence unaffected", async () => {
   const workspace = await loadWorkspace(repo, signal);
   const work = workspace.dois.get("10.1038/s41586-024-07219-0")!;
@@ -607,6 +704,10 @@ test("the 2024 correction alone leaves D evidence unaffected", async () => {
     work.rows.filter(row => row.brief_id === "d"));
   assert.equal(rows.length, 3);
   assert.ok(rows.every(row => row.outcome === "unaffected" && !row.hold));
+  const related: ChangeRecord = { ...record, changes: [{ ...record.changes[0], quantity: "Reduction in global income" }] };
+  const reviews = matchNotice(correction, { status: "interpreted", record: { ...related, changes: verifyChanges(related, text) } },
+    work.rows.filter(row => row.brief_id === "d"));
+  assert.ok(reviews.every(row => row.outcome === "review" && row.hold));
 });
 
 test("verification rejects absent quotes and values that appear only as substrings", () => {

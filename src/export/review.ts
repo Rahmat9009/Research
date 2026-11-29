@@ -46,8 +46,20 @@ function notice(review: Review, brief: Brief): string {
       <div class="pair"><figure><figcaption>Before</figcaption><pre>${highlight(edit.before)}</pre></figure>
       <figure><figcaption>After</figcaption><pre>${highlight(edit.after)}</pre></figure></div>`;
   });
+  const interpretation = review.interpretation;
+  const changeRows = interpretation?.changes.map(change => {
+    const cells = [change.location, change.quantity, change.scenario, change.unit, change.oldValue, change.newValue, change.quote]
+      .map(value => `<td>${escape(String(value ?? "—"))}</td>`).join("");
+    return `<tr>${cells}<td><strong>${change.verified ? "Verified" : "Unverified"}</strong><br>${escape(change.reason)}</td></tr>`;
+  });
+  const audit = interpretation ? `<h3>Notice interpretation</h3>
+    <p>Kind <strong>${escape(interpretation.kind.replaceAll("_", " "))}</strong> · Results affected <strong>${escape(interpretation.resultsAffected)}</strong></p>
+    ${changeRows?.length ? `<table><caption>Changes reported by the model</caption><thead><tr><th>Location</th><th>Quantity</th>
+      <th>Scenario</th><th>Unit</th><th>Old value</th><th>New value</th><th>Quote</th><th>Verification</th></tr></thead>
+      <tbody>${changeRows.join("")}</tbody></table>` : "<p>The model reported no changes.</p>"}` : "";
   return `<section><h2>${escape(review.kind.replaceAll("_", " "))}</h2><p>${link}</p><p>${escape(review.reason)}</p>
     <h3>Verified quote</h3>${quotes.length ? quotes.map(quote => `<blockquote>${escape(quote)}</blockquote>`).join("") : "<p>Unavailable</p>"}
+    ${audit}
     ${review.kind === "retraction" ? "<p><strong>No automatic repair: remove or replace this claim.</strong></p>" : ""}
     ${rows}<h3>Changes in the brief</h3>${edits.join("") || "<p>No sentence or table cell repair was staged.</p>"}
     <p><strong>Agreement check</strong> ${escape(review.agreement ?? "Unavailable")}</p>

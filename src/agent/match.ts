@@ -1,14 +1,15 @@
 import type { Notice } from "../sources/crossref.js";
 import { normalizeText } from "../sources/text.js";
 import { numericValue, type Evidence } from "../workspace/evidence.js";
-import type { Interpretation, VerifiedChange } from "./interpret.js";
+import { hasEntity, matchingChanges, type MatchChange } from "./changes.js";
+import type { Interpretation } from "./interpret.js";
 
 export type Decision = {
   row: Evidence;
   outcome: "affected" | "review" | "unaffected";
   hold: boolean;
   reason: string;
-  change?: VerifiedChange;
+  change?: MatchChange;
 };
 
 export function noticeType(notice: Notice): string {
@@ -25,7 +26,8 @@ function unit(value: string): string {
   if (/^(?:°?c|°?celsius|deg(?:ree)?s?°?c(?:elsius)?)$/.test(key)) return "celsius";
   if (/^(?:percent|percentage|%)$/.test(key)) return "%";
   if (/^(?:hectares?|ha)$/.test(key)) return "ha";
-  if (key === "cohorts") return "cohort";
+  if (/^(?:counts?|number|#)$/.test(key)) return "";
+  if (/^(?:(?:numberof|countof)?cohorts?|cohortcount)$/.test(key)) return "cohort";
   return key;
 }
 
@@ -45,33 +47,81 @@ function sameValue(left: string, right: string | number | null): boolean {
   return before === undefined ? normalizeText(left) === normalizeText(String(right)) : before === numericValue(String(right));
 }
 
-function matchesLocation(location: string, row: Evidence): boolean {
-  const rowText = normalizeText(row.quantity + " " + row.scenario).toLowerCase();
-  const locationTokens = tokens(location);
-  const coordinates = normalizeText(location).toLowerCase().match(/\b(?:table|figure|row|column|section)\s+[a-z]*\d+[a-z]*\b/g) ?? [];
-  return locationTokens.size > 0 && overlap(locationTokens, tokens(rowText)) === locationTokens.size
-    && coordinates.every(coordinate => rowText.replace(/\s+/g, " ").includes(coordinate));
+const ordinalWords = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+  "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth"];
+const tens = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const ordinals = new Map(ordinalWords.map((word, index) => [word, String(index + 1)]));
+for (const [index, ten] of tens.entries()) {
+  const base = (index + 2) * 10;
+  ordinals.set(ten.replace(/y$/, "ieth"), String(base));
+  for (const [digit, word] of ordinalWords.slice(0, 9).entries()) ordinals.set(ten + "-" + word, String(base + digit + 1));
+}
+const ordinal = `(?:\\d+(?:st|nd|rd|th)|${[...ordinals.keys()].sort((a, b) => b.length - a.length).join("|").replaceAll("-", "[- ]")})`;
+const coordinate = "(row|table|figure|column|section|panel)";
+const labelFirst = new RegExp(`\\b${coordinate}\\s+(?:no\\.\\s*)?(${ordinal}|[a-z]*\\d+[a-z]?)\\b`, "g");
+const ordinalFirst = new RegExp(`\\b(${ordinal})\\s+${coordinate}\\b`, "g");
+const generic = new Set(["row", "rows", "table", "figure", "column", "section", "panel", "number", "count", "value", "values", "result", "data"]);
+
+function describe(text: string): { words: Set<string>; locations: Set<string> } {
+  const lower = normalizeText(text).toLowerCase();
+  const locations = new Set<string>();
+  const add = (name: string, index: string) => {
+    const label = ordinals.get(index.replaceAll(" ", "-")) ?? index.replace(/^(\d+)(?:st|nd|rd|th)$/, "$1");
+    locations.add(name + ":" + label);
+    return " ";
+  };
+  const description = lower.replace(labelFirst, (_match, name: string, index: string) => add(name, index))
+    .replace(ordinalFirst, (_match, index: string, name: string) => add(name, index));
+  return { words: new Set([...tokens(description)].filter(token => !generic.has(token) && !/^\d+$/.test(token))),
+    locations };
 }
 
-function score(change: VerifiedChange, row: Evidence): number | undefined {
-  if (unit(change.unit) !== unit(row.unit) || change.newValue === null) return;
-  const rowQuantity = tokens(row.quantity);
-  const rowScenario = tokens(row.scenario);
-  const changeScenario = tokens(change.scenario);
-  const scenarioInQuantity = overlap(changeScenario, rowQuantity);
-  const scenarioInScenario = overlap(changeScenario, rowScenario);
-  const quantityMatch = overlap(tokens(change.quantity), rowQuantity);
-  const locationMatch = matchesLocation(change.location, row);
-  if (!quantityMatch) return;
-  if (changeScenario.size && rowScenario.size && !scenarioInQuantity && !scenarioInScenario) return;
+function conflicts(left: Set<string>, right: Set<string>): boolean {
+  return [...left].some(location => {
+    const name = location.slice(0, location.indexOf(":") + 1);
+    return [...right].some(other => other.startsWith(name)) &&
+      ![...left].some(other => other.startsWith(name) && right.has(other));
+  });
+}
+
+function rowDescription(row: Evidence) {
+  return describe([row.quantity, row.scenario, row.unit, unit(row.unit)].join(" "));
+}
+
+function changeDescription(change: MatchChange) {
+  return describe([change.location, change.quantity, change.scenario, change.entity].join(" "));
+}
+
+function related(change: MatchChange, row: Evidence): boolean {
+  const { words, locations } = changeDescription(change);
+  const other = rowDescription(row);
+  return overlap(words, other.words) > 0 || (overlap(locations, other.locations) > 0 && !conflicts(locations, other.locations));
+}
+
+function score(change: MatchChange, row: Evidence): number | undefined {
+  const changeUnit = unit(change.unit), rowUnit = unit(row.unit);
+  if (change.newValue === null || (changeUnit && rowUnit && changeUnit !== rowUnit)) return;
+  const description = changeDescription(change);
+  const other = rowDescription(row);
+  const locationMatch = overlap(description.locations, other.locations);
+  if (conflicts(description.locations, other.locations)) return;
+  const wordsMatch = overlap(description.words, other.words);
+  const unitMatch = overlap(describe(change.unit).words, other.words);
+  const quantityMatch = overlap(describe(change.quantity).words, other.words);
+  const scenario = describe(change.scenario).words;
+  const scenarioInQuantity = overlap(scenario, describe(row.quantity).words);
+  const scenarioMatch = overlap(scenario, other.words);
+  const entity = change.entity?.replace(/\s+(?:program(?:me)?|group|arm|cohort)$/i, "");
+  const entityInQuantity = !!entity && hasEntity(row.quantity, entity);
+  if (entity && !entityInQuantity && !hasEntity(row.scenario, entity) && !hasEntity(row.unit, entity)) return;
+  if (!quantityMatch && !scenarioMatch && wordsMatch < 2 && !entity && !(locationMatch > 1 && unitMatch)) return;
   if (change.oldValue === null) {
-    if (!locationMatch) return;
+    if (description.locations.size ? !locationMatch : !(quantityMatch && (entity || scenarioMatch))) return;
   } else if (!sameValue(row.value, change.oldValue) && !sameValue(row.value, change.newValue)) return;
-  return quantityMatch * 5 + scenarioInQuantity * 3 + scenarioInScenario
-    + overlap(tokens(change.location), rowScenario) + Number(locationMatch) * 2;
+  return Number(entityInQuantity) * 20 + locationMatch * 5 + quantityMatch * 4 + scenarioInQuantity * 3 + wordsMatch + scenarioMatch + unitMatch;
 }
 
-function decision(row: Evidence, outcome: Decision["outcome"], hold: boolean, reason: string, change?: VerifiedChange): Decision {
+function decision(row: Evidence, outcome: Decision["outcome"], hold: boolean, reason: string, change?: MatchChange): Decision {
   return { row, outcome, hold, reason, change };
 }
 
@@ -80,8 +130,10 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
   const record = interpretation.status === "interpreted" ? interpretation.record : undefined;
   const kind = ["correction", "retraction", "expression_of_concern"].includes(type) ? type : record?.kind ?? type;
   const results = rows.filter(row => row.role === "result");
-  const verified = record?.changes.filter(change => change.verified) ?? [];
+  const changes = kind === "correction" ? record?.changes.flatMap(matchingChanges) ?? [] : [];
+  const verified = changes.filter(change => change.verified);
   const matches = new Map<string, Decision>();
+  let accountedFor = verified.length > 0;
   if (kind === "correction") {
     for (const change of verified) {
       const candidates = results.flatMap(row => {
@@ -89,6 +141,7 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
         return rank === undefined ? [] : [{ row, rank }];
       }).sort((a, b) => b.rank - a.rank);
       const best = candidates.filter(candidate => candidate.rank === candidates[0]?.rank);
+      if (best.length !== 1) accountedFor = false;
       for (const { row } of best) {
         const previous = matches.get(row.evidence_id);
         const next = best.length > 1 ? decision(row, "review", true, "ambiguous correction: equally good evidence rows", change)
@@ -96,7 +149,9 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
           : decision(row, "affected", true, change.oldValue === null ? "verified correction matches location and quantity"
             : "row matches the original value in the verified correction", change);
         if (!previous) matches.set(row.evidence_id, next);
-        else if (previous.outcome !== next.outcome || previous.change?.newValue !== change.newValue) {
+        else if (previous.outcome !== next.outcome || previous.change?.newValue !== change.newValue ||
+          (previous.change.entity && change.entity && previous.change.entity !== change.entity)) {
+          accountedFor = false;
           matches.set(row.evidence_id, decision(row, "review", true, "ambiguous correction: conflicting changes for the evidence row"));
         }
       }
@@ -110,8 +165,13 @@ export function matchNotice(notice: Notice, interpretation: Interpretation, rows
     }
     if (kind === "correction") {
       if (row.role !== "result") return decision(row, "unaffected", false, `correction: ${row.role} row uses no corrected result`);
-      if (!verified.length) return decision(row, "review", true, "correction exists, details not verified");
-      return matches.get(row.evidence_id) ?? decision(row, "unaffected", false, "no verified correction matches this row");
+      const matched = matches.get(row.evidence_id);
+      if (matched) return matched;
+      if (accountedFor) return decision(row, "unaffected", false, "all verified correction changes are accounted for by other evidence rows");
+      if (record?.resultsAffected === "no" && !changes.some(change => related(change, row))) {
+        return decision(row, "unaffected", false, "notice says results are unaffected and describes no change related to this row");
+      }
+      return decision(row, "review", true, "correction changes values that could not be matched; this row can't be ruled out");
     }
     if (row.role === "result" && (kind === "expression_of_concern" || interpretation.status === "unresolved")) {
       return decision(row, "review", true, kind === "expression_of_concern" ? "expression of concern about a cited result" : "notice interpretation unresolved");

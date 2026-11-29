@@ -1,0 +1,36 @@
+{
+  "provider": "google",
+  "model": "gemini-3.5-flash-lite",
+  "recordedAt": "2026-11-29T03:45:37.531Z",
+  "responseId": "4p8La8fEEMX_vdIPt9ChiA8",
+  "object": {
+    "kind": "correction",
+    "resultsAffected": "unclear",
+    "changes": [
+      {
+        "location": "Table 5, row 5, IFA program",
+        "quantity": "Number of cohorts",
+        "scenario": "Honest DiD results",
+        "unit": "cohorts",
+        "oldValue": null,
+        "newValue": 1,
+        "quote": "Number of cohorts should indicate 1 for IFA"
+      },
+      {
+        "location": "Table 5, row 5, CTS program",
+        "quantity": "Number of cohorts",
+        "scenario": "Honest DiD results",
+        "unit": "cohorts",
+        "oldValue": null,
+        "newValue": 3,
+        "quote": "and 3 for CTS"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 460,
+    "outputTokens": 146,
+    "totalTokens": 606
+  },
+  "costUsd": 0.0001044
+}

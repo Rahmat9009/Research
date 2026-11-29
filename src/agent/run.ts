@@ -152,7 +152,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
           if (hold && planned.some(review => review.hold)) await log("write", { type: "hold", briefId: brief.id, ...hold });
         }
         await log("step", { step: "apply_policy", reviews: reviews.length });
-        for (const { brief, repairs, reviews: planned } of plans.values()) {
+        for (const { brief, repairs, reviews: planned, noticeRecords } of plans.values()) {
           if (!repairs.length) continue;
           await log("step_start", { step: "stage_repair", briefId: brief.id });
           const staged = await stageRepair(root, brief, repairs, signal, log);
@@ -165,7 +165,7 @@ export async function runAgent({ root, mode, signal: parentSignal, env = process
             review.unresolvedItems = [...new Set([...review.unresolvedItems, ...staged.issues])];
           }
           if (brief.dois.every(doi => checks.get(doi)?.notices === store.checks[doi]?.notices && checks.has(doi))) {
-            registerRevision(brief, store, staged.files);
+            registerRevision(brief, store, staged.files, noticeRecords);
           }
           await saveStore(root, store, signal);
           for (const review of stagedReviews) await log("write", { type: "review_stage", briefId: brief.id, noticeDoi: review.noticeDoi, agreement: staged.agreement });

@@ -1,5 +1,5 @@
 import { evidenceReview, makeReview } from "../policy/reviews.js";
-import type { DoiCheck, Review } from "../policy/store.js";
+import type { DoiCheck, Review, Revision } from "../policy/store.js";
 import { sha256 } from "../recordings/index.js";
 import { discoverNotices, getCrossrefWork, workTitle, type Notice } from "../sources/crossref.js";
 import { fetchNoticeText } from "../sources/notices.js";
@@ -10,7 +10,8 @@ import type { Brief, DoiEntry } from "../workspace/index.js";
 import type { Interpreter, Interpretation } from "./interpret.js";
 import { matchNotice, noticeType, selectNotice, type Decision } from "./match.js";
 
-export type Plan = { brief: Brief; reviews: Review[]; repairs: Decision[]; reasons: string[]; disagreements: EvidenceDisagreement[] };
+export type Plan = { brief: Brief; reviews: Review[]; repairs: Decision[]; reasons: string[]; disagreements: EvidenceDisagreement[];
+  noticeRecords: NonNullable<Revision["additionalRecords"]> };
 export type ScanCounts = { doisScanned: number; scansUnresolved: number; noticesFound: number; interpretationsUnresolved: number };
 
 export function scanCounts(): ScanCounts {
@@ -18,7 +19,7 @@ export function scanCounts(): ScanCounts {
 }
 
 export function planBrief(brief: Brief): Plan {
-  const plan: Plan = { brief, reviews: [], repairs: [], reasons: [], disagreements: evidenceDisagreements(brief) };
+  const plan: Plan = { brief, reviews: [], repairs: [], reasons: [], disagreements: evidenceDisagreements(brief), noticeRecords: {} };
   addWorkspaceReview(plan);
   return plan;
 }
@@ -104,14 +105,27 @@ export async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpr
   if (interpretation.status === "unresolved") counts.interpretationsUnresolved++;
   await log("step", { step: "interpret", noticeDoi: doi, status: interpretation.status,
     ...(interpretation.status === "unresolved" ? { reason: interpretation.reason } : {}) });
-  const unresolvedItems = interpretation.status === "unresolved" ? [interpretation.reason] :
-    interpretation.record.changes.flatMap((change, index) => change.verified ? [] : [`change ${index + 1}: ${change.reason}`]);
   if (interpretation.status === "interpreted") {
     for (const [index, { verified, reason }] of interpretation.record.changes.entries()) {
       await log("decision", { noticeDoi: doi, change: index + 1, outcome: verified ? "verified" : "unverified", reason,
         briefIds: entry.briefs.map(brief => brief.id) });
     }
   }
+  const retractionQuotes = type === "retraction" && source.status === "text found" && source.verification === "verified"
+    ? [...new Intl.Segmenter("en", { granularity: "sentence" }).segment(normalizeText(source.text).replace(/\s+/g, " "))]
+      .map(({ segment }) => segment.trim()) : [];
+  const retractionQuote = retractionQuotes.find(sentence => /\b(?:retract(?:ed|ing|s)?)\s+(?:this|the)\s+(?:paper|article|work)\b/i.test(sentence))
+    ?? retractionQuotes.find(sentence => /\b(?:retract(?:ed|ing|s)?|retraction)\b/i.test(sentence));
+  await matchBriefs(entry, plans, notice, interpretation, log, retractionQuote);
+  return interpretation.status === "interpreted" ? { ...check, checkedAt: observedAt } : check;
+}
+
+export async function matchBriefs(entry: DoiEntry, plans: Map<string, Plan>, notice: Notice, interpretation: Interpretation,
+  log: Log, retractionQuote?: string): Promise<void> {
+  const doi = notice.doi.toLowerCase();
+  const type = noticeType(notice);
+  const unresolvedItems = interpretation.status === "unresolved" ? [interpretation.reason] :
+    interpretation.record.changes.flatMap((change, index) => change.verified ? [] : [`change ${index + 1}: ${change.reason}`]);
   const decisions = matchNotice(notice, interpretation, entry.rows).map(decision => {
     const plan = plans.get(decision.row.brief_id);
     return plan ? checkCorrectedRow(decision, plan) : decision;
@@ -119,13 +133,9 @@ export async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpr
   for (const { row, outcome, hold, reason } of decisions) {
     await log("decision", { doi: entry.doi, noticeDoi: doi, briefId: row.brief_id, evidenceId: row.evidence_id, outcome, hold, reason });
   }
-  const retractionQuotes = type === "retraction" && source.status === "text found" && source.verification === "verified"
-    ? [...new Intl.Segmenter("en", { granularity: "sentence" }).segment(normalizeText(source.text).replace(/\s+/g, " "))]
-      .map(({ segment }) => segment.trim()) : [];
-  const retractionQuote = retractionQuotes.find(sentence => /\b(?:retract(?:ed|ing|s)?)\s+(?:this|the)\s+(?:paper|article|work)\b/i.test(sentence))
-    ?? retractionQuotes.find(sentence => /\b(?:retract(?:ed|ing|s)?|retraction)\b/i.test(sentence));
   for (const brief of entry.briefs) {
     const plan = plans.get(brief.id)!;
+    if (interpretation.status === "interpreted") plan.noticeRecords[entry.doi] = { noticeDoi: doi, record: interpretation.record };
     const briefDecisions = decisions.filter(({ row }) => row.brief_id === brief.id);
     const reviewed = briefDecisions.filter(({ outcome }) => outcome !== "unaffected");
     plan.reasons.push(...briefDecisions.map(({ reason }) => reason));
@@ -143,6 +153,5 @@ export async function scanDoi(entry: DoiEntry, plans: Map<string, Plan>, interpr
       unresolvedItems: issues, verifiedQuote: retractionQuote, interpretation: interpretation.record }));
     if (type === "correction") plan.repairs.push(...reviewed.filter(decision => decision.outcome === "affected"));
   }
-  return interpretation.status === "interpreted" ? { ...check, checkedAt: observedAt } : check;
 }
 

@@ -10,6 +10,11 @@ import { missing } from "../workspace/files.js";
 
 const host = "127.0.0.1";
 const traceName = /^[a-z0-9][a-z0-9_-]{0,127}\.jsonl$/i;
+const pendingReviews = `<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Brief reviews</title>
+<p>Review pages appear here when the run finishes. Refresh in a minute.</p></html>`;
+const exportHeaders = { "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'" };
 
 function send(response: ServerResponse, event: string, value: unknown): void {
   const data = JSON.stringify(value).replaceAll("&", "\\u0026").replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
@@ -106,15 +111,25 @@ async function serveExport(root: string, url: string, response: ServerResponse):
     response.writeHead(404).end();
     return;
   }
-  const path = join(root, "exports", ...(match[1] ? ["review"] : []), `${match[2]}.html`);
+  const directory = join(root, "exports", ...(match[1] ? ["review"] : []));
+  const path = join(directory, `${match[2]}.html`);
+  const stat = (file: string) => lstat(file).catch(error => {
+    if (missing(error)) return undefined;
+    throw error;
+  });
   try {
-    if (!(await lstat(path)).isFile()) {
+    const details = await stat(path);
+    // The index is written after the individual review pages.
+    if (!details && match[1] && (match[2] === "index" || !(await stat(join(directory, "index.html"))))) {
+      response.writeHead(200, exportHeaders).end(pendingReviews);
+      return;
+    }
+    if (!details?.isFile()) {
       response.writeHead(404).end();
       return;
     }
     const page = await readFile(path, "utf8");
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'" }).end(page);
+    response.writeHead(200, exportHeaders).end(page);
   } catch (error) {
     response.writeHead(missing(error) ? 404 : 500).end();
   }

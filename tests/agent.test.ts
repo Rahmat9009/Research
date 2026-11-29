@@ -12,6 +12,7 @@ import { approveRevision } from "../src/agent/approve.js";
 import { changeRecordSchema, verifiedChangeRecordSchema, verifyChanges, type ChangeRecord } from "../src/agent/changes.js";
 import { matchNotice, selectNotice } from "../src/agent/match.js";
 import { releaseHold } from "../src/agent/release.js";
+import { readStagedFiles, revisionId } from "../src/agent/revision.js";
 import { runAgent } from "../src/agent/run.js";
 import { stageRepair } from "../src/agent/stage.js";
 import { clearStop, requestStop, stopped } from "../src/agent/stop.js";
@@ -22,7 +23,7 @@ import { startMonitor } from "../src/monitor/server.js";
 import { getText, withHttpTrace } from "../src/net/http.js";
 import { withStoreLock } from "../src/policy/lock.js";
 import { applyReviews, makeReview } from "../src/policy/reviews.js";
-import { loadStore, saveStore } from "../src/policy/store.js";
+import { heldReviews, loadStore, saveStore } from "../src/policy/store.js";
 import { diskArchive, loadManifest, readHttpBody, RunRecording, sha256, type RecordingArchive } from "../src/recordings/index.js";
 import { evidenceDisagreements } from "../src/workspace/agreement.js";
 import { parseEvidence, serializeEvidence } from "../src/workspace/evidence.js";
@@ -359,6 +360,13 @@ test("the monitor Stop request cancels a timed replay model call and its HTTP re
       observed += decode.decode(chunk.value, { stream: true });
     }
     assert.match(observed, /"event":"model_start"/);
+    await assert.rejects(readdir(join(root, "exports", "review")), { code: "ENOENT" });
+    for (const path of ["/reviews/", "/reviews/a.html"]) {
+      const page = await fetch(base + path);
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /Review pages appear here when the run finishes\. Refresh in a minute\./);
+    }
+    assert.equal((await fetch(base + "/a.html")).status, 404);
     assert.equal((await fetch(base + "/stop", { method: "POST", headers: { Origin: base } })).status, 204);
     const result = await pending;
     assert.equal(result.error, stopped);
@@ -632,8 +640,11 @@ test("reviewer release requires a recent unaffected check of the same brief and 
   assert.deepEqual(store.audit.at(-1), { event: "release", briefId: "f", reason, time: store.audit.at(-1)!.time,
     holdRunId: earlierHoldRunId, checkRunId: basename(run.tracePath, ".jsonl") });
   const traceFiles = await readdir(join(root, "traces"));
-  const events = (await Promise.all(traceFiles.map(async file => parseTrace(await readFile(join(root, "traces", file), "utf8"))))).flat();
-  assert.deepEqual(events.find(entry => entry.event === "release" && entry.briefId === "f"), store.audit.at(-1));
+  const traces = await Promise.all(traceFiles.map(async file => parseTrace(await readFile(join(root, "traces", file), "utf8"))));
+  const releaseTraces = traces.filter(trace => trace[0].command === "release");
+  assert.equal(releaseTraces.length, 4);
+  assert.deepEqual(releaseTraces.flat().find(entry => entry.event === "release" && entry.briefId === "f"), store.audit.at(-1));
+  assert.ok(!releaseTraces.flat().some(entry => entry.event === "model_start"));
   await assert.rejects(readFile(join(root, "exports", "review", "f.html")), { code: "ENOENT" });
 });
 
@@ -728,7 +739,7 @@ test("review pages show the staged repair and approval refuses changes to the fi
   const evidencePath = join(root, "workspace", "evidence.csv");
   const before = await readFile(evidencePath);
   const cancelRecheck: RecordingArchive = { ...archive, async read(path, readSignal) {
-    if (path.startsWith("http/") && (await readFile(briefPath)).equals(staged)) {
+    if (path.startsWith("http/")) {
       controller.abort(new Error("cancelled"));
       readSignal.throwIfAborted();
     }
@@ -740,15 +751,30 @@ test("review pages show the staged repair and approval refuses changes to the fi
   assert.equal((await loadStore(root, signal)).revisions.a.id, revision);
   await assert.rejects(readFile(join(root, "state", "store.lock")), { code: "ENOENT" });
 
+  const chartPath = join(root, "workspace", "charts", "a-figure-1.svg");
+  const originalChart = await readFile(chartPath);
+  const invalidRepair = await loadStore(root, signal);
+  await writeFile(stagedPath, brief.source);
+  invalidRepair.revisions.a.id = revisionId(await readStagedFiles(root, "a", signal), heldReviews(invalidRepair, "a"), invalidRepair.revisions.a);
+  await saveStore(root, invalidRepair, signal);
+  await assert.rejects(approve({ revision: invalidRepair.revisions.a.id }), /re-check did not find the brief unaffected/);
+  assert.equal(await readFile(briefPath, "utf8"), brief.source);
+  assert.deepEqual(await readFile(evidencePath), before);
+  assert.deepEqual(await readFile(chartPath), originalChart);
+  await writeFile(stagedPath, staged);
+  const afterRefusal = await loadStore(root, signal);
+  afterRefusal.revisions.a.id = revision;
+  await saveStore(root, afterRefusal, signal);
+
   await approve();
   const released = await loadStore(root, signal);
   assert.equal(released.holds.a, undefined);
   assert.ok(released.holds.d);
   assert.deepEqual(released.audit.map(entry => entry.event), ["approval_refused", "approval_refused", "approval_refused",
-    "approval_refused", "approval", "release"]);
+    "approval_refused", "approval_refused", "approval", "release"]);
   const events = (await Promise.all((await readdir(join(root, "traces"))).map(async file =>
     parseTrace(await readFile(join(root, "traces", file), "utf8"))))).flat();
-  assert.equal(events.filter(entry => entry.event === "approval_refused").length, 4);
+  assert.equal(events.filter(entry => entry.event === "approval_refused").length, 5);
   assert.equal(events.filter(entry => entry.event === "approval" && entry.revision === revision).length, 1);
   assert.equal(events.filter(entry => entry.event === "release" && entry.revision === revision).length, 1);
   assert.equal(events.filter(entry => entry.event === "run_end" && entry.status === "cancelled").length, 1);
@@ -770,6 +796,77 @@ test("review pages show the staged repair and approval refuses changes to the fi
   assert.equal(afterEdit.holds.d, undefined);
   assert.ok(afterEdit.audit.some(entry => entry.event === "release" && entry.briefId === "d"));
   assert.equal((await fetch(base + "/reviews/d.html")).status, 404);
+});
+
+test("keyless approval uses only recorded Crossref discovery after the frozen replay and enables export", async t => {
+  const root = await fixture(t);
+  for (const key of ["MODEL_PROVIDER", "MODEL_NAME", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "KEENABLE_API_KEY"]) {
+    const value = process.env[key];
+    delete process.env[key];
+    if (value !== undefined) t.after(() => { process.env[key] = value; });
+  }
+  const archive = diskArchive(recordingsDir);
+  const manifest = await loadManifest(archive, undefined, signal);
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv, archive, runId: manifest.id });
+  assert.equal(run.error, undefined);
+  const store = await loadStore(root, signal);
+  const revision = store.revisions.a.id;
+  const review = heldReviews(store, "a")[0];
+  const record = review.interpretation;
+  assert.ok(record?.changes.some(change => change.verified && change.newValue === 0.8));
+  const discovery = manifest.entries.find(entry => entry.kind === "http" && entry.method === "GET" &&
+    new URL(entry.url).searchParams.get("filter") === `updates:${review.originalDoi}`);
+  assert.ok(discovery?.kind === "http" && discovery.outcome === "success");
+  const recorded = await readHttpBody(archive, discovery.bodyHash, signal);
+  const fetch = t.mock.method(globalThis, "fetch", (url: URL, request: RequestInit) => {
+    assert.equal(url.href, discovery.url);
+    assert.equal(request.method, "GET");
+    return Promise.resolve(new Response(recorded.body, { status: discovery.status }));
+  });
+  const approve = () => approveRevision({ root, briefId: "a", revision, signal, archive: memoryArchive() });
+  delete review.interpretation;
+  await saveStore(root, store, signal);
+  await assert.rejects(approve(), { message: "approval refused: run the agent again to re-check this brief" });
+  assert.equal(fetch.mock.callCount(), 0);
+  const refused = await loadStore(root, signal);
+  heldReviews(refused, "a")[0].interpretation = record;
+  await saveStore(root, refused, signal);
+
+  const tracesBefore = new Set(await readdir(join(root, "traces")));
+  await approve();
+  assert.equal(fetch.mock.callCount(), 1);
+  const newTraces = (await readdir(join(root, "traces"))).filter(file => !tracesBefore.has(file));
+  assert.equal(newTraces.length, 1);
+  const trace = parseTrace(await readFile(join(root, "traces", newTraces[0]), "utf8"));
+  assert.ok(trace.some(entry => entry.event === "stored_change_record_used" && entry.briefId === "a" && entry.noticeDoi === review.noticeDoi));
+  assert.ok(!trace.some(entry => entry.event === "model_start"));
+  const updated = (await loadWorkspace(root, signal)).briefs.find(brief => brief.id === "a")!;
+  assert.match(updated.source, /leads to 0\.8 °C of additional warming/);
+  assert.equal(updated.rows.find(row => row.evidence_id === "A-E1")?.value, "0.8");
+  assert.match(await readFile(join(root, "workspace", "charts", "a-figure-1.svg"), "utf8"), /data-value="0.8"/);
+  assert.deepEqual(Object.keys((await loadStore(root, signal)).holds).sort(), ["c", "d"]);
+
+  execFileSync(process.execPath, ["--import", import.meta.resolve("tsx"), join(repo, "src/export/cli.ts"), "a"],
+    { cwd: root, stdio: "pipe", timeout: 10000 });
+  assert.match(await readFile(join(root, "exports", "a.html"), "utf8"), /leads to 0\.8 °C of additional warming/);
+});
+
+test("approval checks stored records for other notices cited by the staged brief", async t => {
+  const root = await fixture(t);
+  const { briefs } = await loadWorkspace(root, signal);
+  const brief = briefs.find(item => item.id === "a")!;
+  const [context] = briefs.find(item => item.id === "e")!.rows;
+  await writeFile(join(root, "workspace", "briefs", brief.path),
+    brief.source.replace("evidence: [A-E1]", "evidence: [A-E1, A-E2]") + "\nThe retraction is cited for context [@kotz2024].\n");
+  const evidencePath = join(root, "workspace", "evidence.csv");
+  const { rows } = parseEvidence(await readFile(evidencePath, "utf8"));
+  await writeFile(evidencePath, serializeEvidence([...rows, { ...context, brief_id: "a", evidence_id: "A-E2", claim_id: "A2" }]));
+  const run = await runAgent({ root, mode: "replay", signal, env: replayEnv });
+  assert.equal(run.error, undefined);
+  const { revisions } = await loadStore(root, signal);
+  assert.equal(revisions.a.additionalRecords?.[context.doi]?.noticeDoi, retraction.doi);
+  await approveRevision({ root, briefId: "a", revision: revisions.a.id, mode: "replay", signal, env: replayEnv });
+  assert.equal((await loadStore(root, signal)).holds.a, undefined);
 });
 
 test("export requires a recent successful check for every cited DOI", async t => {

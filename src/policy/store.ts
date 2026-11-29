@@ -25,8 +25,11 @@ const reviewSchema = z.object({
 const checkSchema = z.object({ observedAt: z.iso.datetime(), notices: hash, checkedAt: z.iso.datetime().optional() });
 const revisionSchema = z.object({
   id: hash, workspaceHash: hash, notices: z.record(z.string().regex(doiPattern), hash),
+  additionalRecords: z.record(z.string().regex(doiPattern), z.object({
+    noticeDoi: z.string(), record: verifiedChangeRecordSchema,
+  })).optional(),
 });
-const briefCheckSchema = revisionSchema.omit({ id: true }).extend({
+const briefCheckSchema = revisionSchema.pick({ workspaceHash: true, notices: true }).extend({
   runId: runIdSchema, observedAt: z.iso.datetime(), outcome: z.enum(["held", "review", "unaffected", "unresolved"]), reason: z.string(),
 });
 const auditSchema = z.object({

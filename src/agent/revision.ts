@@ -29,14 +29,14 @@ export function workspaceHash(brief: Brief): string {
   return sha256(canonical([brief.path, brief.source, brief.dois, brief.rows]));
 }
 
-export function revisionId(files: StagedFiles, reviews: Review[], revision: Omit<Revision, "id">): string {
+export function revisionId(files: StagedFiles, reviews: Review[], { workspaceHash, notices, additionalRecords }: Omit<Revision, "id">): string {
   return sha256(canonical({
     files: Object.fromEntries(Object.entries(files).map(([name, contents]) => [name, sha256(contents)])),
-    reviews, workspaceHash: revision.workspaceHash, notices: revision.notices,
+    reviews, workspaceHash, notices, additionalRecords,
   }));
 }
 
-export function registerRevision(brief: Brief, store: Store, files: StagedFiles): void {
+export function registerRevision(brief: Brief, store: Store, files: StagedFiles, noticeRecords: NonNullable<Revision["additionalRecords"]>): void {
   const reviews = heldReviews(store, brief.id);
   if (reviews.some(review => review.kind === "retraction")) return;
   if (!reviews.some(review => review.stagedPaths.length === 3)) return;
@@ -46,6 +46,9 @@ export function registerRevision(brief: Brief, store: Store, files: StagedFiles)
     if (!check) return;
     notices[doi] = check.notices;
   }
-  const base = { workspaceHash: workspaceHash(brief), notices };
+  // An unaffected citation can have a notice without a held review to carry its record.
+  const additionalRecords = Object.fromEntries(Object.entries(noticeRecords).filter(([doi]) =>
+    !reviews.some(review => review.originalDoi === doi && review.interpretation)));
+  const base = { workspaceHash: workspaceHash(brief), notices, ...(Object.keys(additionalRecords).length ? { additionalRecords } : {}) };
   store.revisions[brief.id] = { ...base, id: revisionId(files, reviews, base) };
 }

@@ -10,31 +10,27 @@ import { withStoreLock } from "../policy/lock.js";
 import { applyReviews } from "../policy/reviews.js";
 import { heldReviews, loadStore, recordCheck, saveStore, type Audit, type DoiCheck } from "../policy/store.js";
 import { diskArchive, loadManifest, RunRecording, type Manifest, type RecordingArchive } from "../recordings/index.js";
-import { discoverNotices } from "../sources/crossref.js";
+import { discoverNotices, type Notice } from "../sources/crossref.js";
 import { openTrace } from "../trace/index.js";
 import { idPattern, parseEvidence, serializeEvidence } from "../workspace/evidence.js";
 import { atomicWrite, missing } from "../workspace/files.js";
 import { loadWorkspace } from "../workspace/index.js";
-import { Interpreter } from "./interpret.js";
+import type { VerifiedChangeRecord } from "./changes.js";
+import { selectNotice } from "./match.js";
 import { readStagedFiles, revisionId, staleApproval, workspaceHash } from "./revision.js";
-import { addEvidenceReview, noticeFingerprint, planBrief, scanCounts, scanDoi } from "./scan.js";
+import { addEvidenceReview, matchBriefs, noticeFingerprint, planBrief } from "./scan.js";
 import { assertStopCleared, onShutdown } from "./stop.js";
 
 const revisionPattern = /^[a-f0-9]{64}$/;
 const usage = "Usage: npm run approve -- <brief> --revision <id>";
+const missingRecord = "approval refused: run the agent again to re-check this brief";
 
-function scopedRecording(files: RecordingArchive, manifest: Manifest, dois: string[], discoveryOnly = false): RunRecording {
-  let selected = false;
+function discoveryRecording(files: RecordingArchive, manifest: Manifest, dois: string[]): RunRecording {
+  const filters = new Set(dois.map(doi => `updates:${doi}`));
   const entries = manifest.entries.filter(entry => {
-    if (entry.kind === "http" && entry.method === "GET") {
-      const url = new URL(entry.url);
-      const filter = url.searchParams.get("filter");
-      if (url.origin === "https://api.crossref.org" && url.pathname === "/works" && filter?.startsWith("updates:")) {
-        selected = dois.includes(filter.slice("updates:".length));
-        return selected;
-      }
-    }
-    return selected && !discoveryOnly;
+    if (entry.kind !== "http" || entry.method !== "GET") return false;
+    const url = new URL(entry.url);
+    return url.origin === "https://api.crossref.org" && url.pathname === "/works" && filters.has(url.searchParams.get("filter") ?? "");
   });
   return new RunRecording(files, { ...manifest, entries });
 }
@@ -77,6 +73,7 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
         assertStopCleared(root);
         const reviews = heldReviews(store, id);
         if (reviews.some(review => review.kind === "retraction")) throw new Error("No automatic repair: remove or replace this claim.");
+        if (reviews.some(review => !review.interpretation)) throw new Error(missingRecord);
         const staged = Object.hasOwn(store.revisions, id) ? store.revisions[id] : undefined;
         if (!requested || !reviews.length || !staged || requested !== staged.id) throw new Error(staleApproval);
 
@@ -101,19 +98,28 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
           keenablePublic: !process.env.KEENABLE_API_KEY?.trim(), entries: [],
         };
         const dois = [...workspace.dois.keys()].filter(doi => brief.dois.includes(doi));
-        const inHttpContext = <T>(action: () => Promise<T>, discoveryOnly = false) => {
-          const recording = mode === "replay" ? scopedRecording(files, manifest, dois, discoveryOnly) : new RunRecording(files, manifest);
-          return withHttpTrace(mode, event => trace.log("http_call", event),
-            (url, sha256) => trace.log("write", { type: "http_recording", url, sha256 }),
-            () => action(), directory, recording, undefined, { log: trace.log });
-        };
-        await inHttpContext(async () => {
-          for (const doi of dois) {
-            const result = await discoverNotices(doi, signal);
-            if (result.status === "unresolved") throw new Error(`approval refused: could not verify current notices for ${doi}`);
-            if (noticeFingerprint(result.notices) !== staged.notices[doi]) throw new Error(staleApproval);
-          }
-        }, true);
+        const recording = mode === "replay" ? discoveryRecording(files, manifest, dois) : new RunRecording(files, manifest);
+        const checks = new Map<string, DoiCheck>();
+        const matches = new Map<string, { notice: Notice; record: VerifiedChangeRecord }>();
+        await withHttpTrace(mode, event => trace.log("http_call", event),
+          (url, sha256) => trace.log("write", { type: "http_recording", url, sha256 }), async () => {
+            for (const doi of dois) {
+              const result = await discoverNotices(doi, signal);
+              signal.throwIfAborted();
+              if (result.status === "unresolved") throw new Error(`approval refused: could not verify current notices for ${doi}`);
+              const notices = noticeFingerprint(result.notices);
+              if (notices !== staged.notices[doi]) throw new Error(staleApproval);
+              checks.set(doi, { notices, observedAt: manifest.startedAt, checkedAt: manifest.startedAt });
+              const notice = selectNotice(result.notices);
+              if (!notice) continue;
+              const noticeDoi = notice.doi.toLowerCase();
+              const review = reviews.find(review => review.originalDoi === doi && review.noticeDoi === noticeDoi);
+              const additional = staged.additionalRecords?.[doi];
+              const record = review?.interpretation ?? (additional?.noticeDoi === noticeDoi ? additional.record : undefined);
+              if (!record) throw new Error(missingRecord);
+              matches.set(doi, { notice, record });
+            }
+          }, directory, recording, undefined, { log: trace.log });
 
         const payload = (await readCurrent()).files;
         const proposed = parseEvidence(payload.evidence.toString("utf8"));
@@ -135,8 +141,6 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
         ];
         const applied: typeof targets = [];
         try {
-          const recording = mode === "replay" ? scopedRecording(files, manifest, dois) : new RunRecording(files, manifest);
-          const interpreter = new Interpreter(join(directory, "model"), mode, signal, trace.log, env, undefined, recording);
           assertStopCleared(root);
           for (const target of targets) {
             const current = await readOptional(target.path, signal);
@@ -149,21 +153,14 @@ export async function approveRevision({ root, briefId, revision, mode = "live", 
           if (!updatedBrief) throw new Error("approval refused: the staged brief could not be reloaded");
           const plan = planBrief(updatedBrief);
           const plans = new Map([[id, plan]]);
-          const checks = new Map<string, DoiCheck>();
-          const counts = scanCounts();
-          const discovered = new Set<string>();
-          await withHttpTrace(mode, event => trace.log("http_call", event),
-            (url, sha256) => trace.log("write", { type: "http_recording", url, sha256 }), async () => {
-              for (const doi of dois) {
-                const entry = updated.dois.get(doi)!;
-                const check = await scanDoi({ ...entry, briefs: [updatedBrief] }, plans, interpreter, signal,
-                  trace.log, counts, discovered, manifest.startedAt);
-                if (check && check.notices !== staged.notices[doi]) throw new Error(staleApproval);
-                if (check?.checkedAt) checks.set(doi, check);
-              }
-            }, directory, recording, undefined, { log: trace.log });
+          for (const [doi, { notice, record }] of matches) {
+            const entry = updated.dois.get(doi);
+            if (!entry || !updatedBrief.dois.includes(doi)) throw new Error(staleApproval);
+            await trace.log("stored_change_record_used", { ...fields, doi, noticeDoi: notice.doi.toLowerCase() });
+            await matchBriefs({ ...entry, briefs: [updatedBrief] }, plans, notice, { status: "interpreted", record }, trace.log);
+          }
           addEvidenceReview(plan);
-          if (checks.size !== dois.length || plan.reviews.some(review => review.hold || review.unresolvedItems.length)) {
+          if (updatedBrief.dois.some(doi => !checks.has(doi)) || plan.reviews.some(review => review.hold || review.unresolvedItems.length)) {
             throw new Error("approval refused: re-check did not find the brief unaffected");
           }
           assertStopCleared(root);

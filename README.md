@@ -114,6 +114,17 @@ Crossref and Europe PMC need no key. A live run of this sample makes about 64 HT
 - `npm run schedule` runs immediately and then every `SCHEDULE_HOURS`. Add `--once` for a single run.
 - [`.github/workflows/scheduled-run.yml`](.github/workflows/scheduled-run.yml) runs every six hours on GitHub Actions and uploads the trace, manifest and review pages. With the repository secrets set, it runs live; without them, it replays.
 
+
+## How it's engineered
+
+- **The model proposes; code decides.** The model has no tools. It turns a notice into a change record that must fit a strict schema, at temperature 0. Code checks every quote and value against the notice text, matches changes to evidence rows, places holds and decides exports.
+- **It fails closed.** A failed lookup is recorded as unresolved, never as "no notice". A change that can't be matched to a row sends the brief to review. Every export checks the hold, a successful source check within 24 hours, and that the brief's text agrees with its evidence.
+- **Every run can be replayed.** Each HTTP and model response is saved under the SHA-256 hash of its content, and each live run has a manifest of its requests in order, failures and retries included. `npm run agent:replay` reruns every decision offline, and a test checks that the frozen run reproduces its live trace.
+- **State changes are safe.** The JSON store is written atomically. A lock file that records the holder's process ID stops two commands from running at once, and a lock left by a killed process is removed and logged. Review records are keyed by brief, notice and evidence row, so repeated scans update them rather than duplicating them. Approval checks a revision hash, so a stale approval is refused.
+- **Network and cost are bounded.** There is a host allowlist and a per-host rate limit. Up to three retries honour `Retry-After`, and every call can be cancelled through an `AbortSignal`. Before each model call, its worst-case cost is reserved against the run budget.
+- **It's tested on three systems.** 81 tests run with `node:test` in CI on Ubuntu, macOS and Windows. The Trap Pack replays on the final code with identical results, and a GitHub Actions workflow runs the agent on a schedule.
+- **It was built with a coding agent, under rules.** Codex wrote the code under `AGENTS.md`: Trap Pack inputs are hostile, agent code never reads `eval/`, and a key scan runs before every commit.
+
 ## Where to look
 
 | File | What it holds |
